@@ -162,9 +162,19 @@
 - 快取／下載影片彈出播放器：控制列加倍速按鈕（選項為 設定 → 倍速 的清單）、開啟時套用預設倍速、觀看進度記憶（存 `GStorage.watchProgress`，以 cid 為 key，和影片頁互通；每 5 秒、暫停、播完、關閉時保存，看完的從頭播）（`video_popup_player.dart`、`download/detail/widgets/item.dart`、`download/export/view.dart`，issue #114）`d7a4ed2f1`（v2.2.22）
 - 快取／下載影片彈出播放器：播放時保持螢幕常亮（`WakelockPlus`，暫停與關閉時解除），修正全螢幕看一陣子後螢幕自動變暗（`video_popup_player.dart`，issue #115）`3a7d85ce9`（v2.2.23）
 - BTR proxy 播放中的 source 不再被擠掉：source 改為最近最少使用淘汰、正在服務播放器的不淘汰；id↔URL 另存（上限 2048），source 被移除或 `reset()` 後舊 proxy URL 仍會重建 source，不再回 404（修拖動後畫面停住、看到一半載入不出來，回報 9RMK5Y、KS4RCQ，issue #116）（`btr_proxy.dart`）`4d1ea86b4`（v2.2.24）
+- 進度條拖動預覽：觸控拖動（進度條或影片上左右滑）時預覽圖跟著拖動位置左右移動，不再固定在影片中間；縮圖格子大小改用解碼後的實際尺寸（新版縮圖 4800×2700 可能被縮小到 GPU 貼圖上限，造成錯格）；修正列計算用 `imgXLen`；videoshot 回傳空 index 時下次拖動重抓（`view/widgets.dart`、`controller.dart`）。尚未 commit、未實機驗證
+- 長按影片卡彈窗：下載箭頭改為「下載影片」（MP4，出現在 快取與下載 → 下載；新入口 `VideoExport.startFromCard`，畫質取預設畫質以內最高），移除儲存封面圖（#118）；彈窗封面位置播放預覽，彈窗關閉時停止（`VideoPreview.popupItem`、`CardPreview.takePending`）（#119）（`image_save.dart`、`card_preview.dart`、`video_preview.dart`、`video_export.dart`）。尚未 commit、未實機驗證
+- 自動連播倒數：往下捲動時中止但保留下一部，捲回播放器完整可見（外層 `scrollCtr.offset <= 0`）且影片仍在結束狀態時從 5 重新倒數（#120）（`video/controller.dart`、`video/view.dart`）。尚未 commit、未實機驗證
+- 動態頁依關注分組篩選：分頁列右側下拉選分組，全部／投稿／番劇／專欄只顯示該分組 UP 主動態（本機過濾，空頁自動翻頁最多 30 頁）（#121）（`dynamics/controller.dart`、`dynamics/view.dart`、`http/dynamics.dart`、`models/dynamics/result.dart`、`dynamics_tab/controller.dart`）。尚未 commit、未實機驗證
+- 下載進度改為右上角圓形按鈕（外圈進度、暫停時灰色、合併時轉圈），點按開「快取與下載 → 下載」，下載結束自動隱藏（取代底部進度卡）（`video_export.dart` `_showPanel`）。尚未 commit
+- 彈窗內預覽可左右滑快進／快退（拖滿寬度 = 影片 1/3，至少 60 秒），預覽顯示彈幕（新設定 `videoPreviewDanmaku` 預設開，預覽上與 設定 → 首頁推薦 可切換；`preview_danmaku.dart` 只抓目前 6 分鐘分段，字型 0.6 倍，不套關鍵字過濾）（Claude Sonnet 實作）。尚未 commit、未實機驗證
+- 影片頁收合列移除「立即／繼續／重新播放」按鈕（點收合列仍會展開播放）（`video/view.dart`）。尚未 commit
+- 拖動預覽：`getVideoShot` 請求丟例外時改為 Error（原本永遠停在 Loading，整部影片沒有預覽），換影片後丟棄舊結果。模擬器 debug 版確認拖動時預覽出現並跟著進度左右移動
+- 動態頁預設單欄：「動態頁啟用瀑布流」預設改為關閉，`migrateBtrDefaultsV2` 對既有使用者一次性關閉（`storage_pref.dart`、`storage_key.dart`、`main.dart`、`style_settings.dart`）。尚未 commit、未實機驗證
 
 ### 待辦
 
+- 功能建議：UP 主頻道影片列表、影片清單顯示觀看進度條（回報 72BWA3，issue #122）
 - 決定：豎屏快速連滑可能錯片（F-3，未重現）是否修。
 - 決定：橫向全螢幕時是否隱藏播放器的「豎屏」按鈕（目前會以橫向開啟豎屏頁）。
 
@@ -383,3 +393,9 @@
 | 2026-11-22 | 發布 | `09d1c071e` 版本 v2.2.23（2.2.23+24），推到 pilibtr main，先建草稿、上傳 3 APK＋SHA256SUMS 後公開（Latest），issue #115 已關閉。未實機驗證 |
 | 2026-11-25 | 分析回報 9RMK5Y、KS4RCQ（v2.2.22／v2.2.23、SM-S9380、Android 17）、JRFCPH（TV 版 v1.2.2-btr.28）並修正 | 原因：`btr_proxy.dart` 的 `_sources` 上限 32、依建立順序淘汰，卡片預熱／預載不斷建立新 source，播放中影片的 source 被移除，之後 seek／重連都拿到 404，mpv 記錄 `Seek failed (to …, size 0)`。改為 LRU、服務中不淘汰、id↔URL 另存可重建。Sonnet 獨立審查無高風險，採用「id 順序也要刷新」「服務中不淘汰」兩項。analyze 通過；`4d1ea86b4`，未實機驗證。CastSheet null check 為 v2.2.18 前的舊紀錄；TabBar RangeError 無 app 堆疊未處理；JRFCPH 無錯誤，只有換片時 UI 卡頓，屬 TV 專案 |
 | 2026-11-25 | 發布 | `01ccbd505` 版本 v2.2.24（2.2.24+25），推到 pilibtr main，先建草稿、上傳 3 APK＋SHA256SUMS 後公開（Latest），issue #116 已關閉，`report_status.json` 9RMK5Y、KS4RCQ 標為已解決（`e514c2d0d`）。未實機驗證 |
+| 2026-11-29 | 修進度條拖動預覽（預覽固定在中間、不隨進度變動）；回報 K84ZEP、72BWA3 寫成 GitHub issue | 預覽改依 `seekPosition / duration` 定位在拖動點上方；格子大小改用解碼後的圖片尺寸、修正列計算、空 index 下次拖動重抓。實測 videoshot API：新影片縮圖 480×270×100 格（4800×2700），部分影片偶爾回傳空 index。「畫面固定不變」的確切原因未在實機確認。analyze 通過；未做獨立審查（低風險）；未 commit、未實機驗證。新增 issue #121（關注分組篩選）、#122（頻道／清單觀看進度條） |
+| 2026-11-29 | 使用者回報 #118 #119 #120 #121 未修，另要求動態頁影片卡單欄 | Explore 查原因：#118 彈窗下載箭頭其實是存封面圖；#119 長按會先停預覽再開靜態彈窗；#120 捲動直接 `cancelUpNext` 丟掉下一部；動態頁兩欄是因瀑布流預設跟隨橫屏設定（Android 手機為開）。使用者選擇：下載改為只下載影片、彈窗內播預覽、動態頁全部分頁單欄、分組用分頁列右側下拉。實作：#118／#119 Claude Sonnet（生命週期）、#121 agy gemini-3.8-flash-high（第一次因執行 shell 被拒、補規則後完成；主對話修 3 個 null 錯誤、翻頁上限 10→30、空頁不結束列表）、#120 與單欄主對話。analyze 無新問題；未做獨立審查；未 commit、未實機驗證 |
+| 2026-11-29 | 實機回饋：下載提示太大、彈窗預覽要能左右滑、預覽要有彈幕、主播放器拖動仍無預覽、取消「繼續播放」按鈕 | 下載改右上角圓形進度按鈕、移除收合列播放按鈕、修 videoshot 卡在 Loading（主對話）；彈窗左右滑＋預覽彈幕（Sonnet）。模擬器 debug 版確認主播放器拖動預覽出現且跟著進度移動。改動檔案 analyze 0 issue；未做獨立審查；未 commit |
+| 2026-11-29 | 使用者：拖動不要縮圖卡，主畫面直接即時顯示拖到的位置 | `PlPlayerController.scrubTo`／`endScrub`：拖動中每 150 ms 以 mpv `seek <秒> absolute+keyframes` 即時跳轉，放開後 `seekTo` 精確跳轉；畫面左右滑與進度條觸控拖動都改用它，桌面滑鼠懸停仍用縮圖預覽。analyze 通過；未 commit、待實機測試 |
+| 2026-11-30 | 使用者回報：左右滑主影片時手指停住，畫面重複播 0.幾秒循環並閃緩衝圖示 | 原因：拖動中影片仍在播放，每次關鍵影格 seek 都跳回同一個關鍵影格再播一小段。修正：拖動中直接暫停 mpv（`set pause yes`），放開後恢復原播放狀態；目標與上次 seek 差距小於 200 ms 時不再 seek。analyze 通過；未 commit、待實機測試 |
+| 2026-11-30 | 使用者：拖動預覽影格間隔很大、不跟手 | 改成精確 seek（`absolute+exact`，暫停中解碼到目標影格），節流 150→100 ms，略過差距 200→80 ms。未 commit、待實機測試 |
