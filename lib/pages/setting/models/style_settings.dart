@@ -228,12 +228,12 @@ List<SettingsModel> get styleSettings => [
     setKey: SettingBoxKey.darkVideoPage,
     defaultVal: false,
   ),
-  SwitchModel(
+  const SwitchModel(
     title: '動態頁啟用瀑布流',
     subtitle: '關閉會顯示為單列',
-    leading: const Icon(Icons.view_array_outlined),
+    leading: Icon(Icons.view_array_outlined),
     setKey: SettingBoxKey.dynamicsWaterfallFlow,
-    defaultVal: Pref.horizontalScreen,
+    defaultVal: false,
     needReboot: true,
   ),
   PopupModel(

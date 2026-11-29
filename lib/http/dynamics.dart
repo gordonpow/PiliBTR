@@ -37,7 +37,9 @@ abstract final class DynamicsHttp {
     int? hostMid,
     String? offset,
     Set<int>? tempBannedList,
+    Set<int>? allowMids,
     DynamicsTabType type = .all,
+    int retryCount = 0,
   }) async {
     Map<String, dynamic> data = {
       if (type == .up) 'host_mid': hostMid else 'type': type.name,
@@ -52,13 +54,21 @@ abstract final class DynamicsHttp {
           res.data['data'],
           type: type,
           tempBannedList: tempBannedList,
+          allowMids: allowMids,
         );
         if (data.loadNext == true) {
+          // Group filter: few authors match, so many pages can be empty.
+          // Stop after 30 pages; the next scroll goes on from [offset].
+          if (retryCount >= 30) {
+            return Success(data);
+          }
           return await followDynamic(
             type: type,
             offset: data.offset,
             hostMid: hostMid,
             tempBannedList: tempBannedList,
+            allowMids: allowMids,
+            retryCount: retryCount + 1,
           );
         }
         return Success(data);

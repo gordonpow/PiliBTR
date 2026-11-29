@@ -141,6 +141,7 @@ void main() async {
   HttpOverrides.global = _CustomHttpOverrides();
 
   Pref.migrateBtrDefaults();
+  Pref.migrateBtrDefaultsV2();
   BtrConfig.applyLocaleDefault();
   if (PlatformUtils.isMobile) {
     if (Platform.isAndroid) MaxScreenSize.init();

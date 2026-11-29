@@ -721,6 +721,16 @@ abstract final class Pref {
     _setting.put(SettingBoxKey.btrDefaultsV1, true);
   }
 
+  /// One-time: dynamics cards in a single column. The old default followed
+  /// [horizontalScreen], which is on for Android phones, so the dynamics
+  /// page showed two narrow columns. Users can turn the waterfall on again.
+  static void migrateBtrDefaultsV2() {
+    if (_setting.get(SettingBoxKey.btrDefaultsV2) == true) return;
+    _setting
+      ..put(SettingBoxKey.dynamicsWaterfallFlow, false)
+      ..put(SettingBoxKey.btrDefaultsV2, true);
+  }
+
   /// Width of the center zone of the fullscreen player, as a part of the
   /// player width. The left and right zones share the rest.
   static double get fullscreenCenterRatio => (_setting.get(
@@ -795,7 +805,7 @@ abstract final class Pref {
 
   static bool get dynamicsWaterfallFlow => _setting.get(
     SettingBoxKey.dynamicsWaterfallFlow,
-    defaultValue: horizontalScreen,
+    defaultValue: false,
   );
 
   static bool get hideTopBar => _setting.get(

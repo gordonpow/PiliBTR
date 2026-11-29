@@ -2,8 +2,10 @@ import 'dart:async';
 
 import 'package:PiliPlus/http/dynamics.dart';
 import 'package:PiliPlus/http/loading_state.dart';
+import 'package:PiliPlus/http/member.dart';
 import 'package:PiliPlus/models/common/dynamic/dynamics_type.dart';
 import 'package:PiliPlus/models/dynamics/up.dart';
+import 'package:PiliPlus/models/member/tags.dart';
 import 'package:PiliPlus/pages/common/common_data_controller.dart';
 import 'package:PiliPlus/pages/dynamics_tab/controller.dart';
 import 'package:PiliPlus/services/account_service.dart';
@@ -12,6 +14,7 @@ import 'package:PiliPlus/utils/extension/scroll_controller_ext.dart';
 import 'package:PiliPlus/utils/extension/string_ext.dart';
 import 'package:PiliPlus/utils/storage_pref.dart';
 import 'package:easy_debounce/easy_throttle.dart';
+import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:get/get.dart';
 import 'package:PiliPlus/common/widgets/zh_material.dart' show TabController;
 
@@ -21,6 +24,12 @@ class DynamicsController
   late final TabController tabController;
 
   final Set<int> tempBannedList = <int>{};
+
+  final Rx<({int tagid, String name})?> selectedGroup = Rx(null);
+  Set<int>? groupMids;
+  List<MemberTagItemModel>? followTagsCache;
+  bool _isLoadingGroup = false;
+  Future<List<MemberTagItemModel>?>? _queryTagsFuture;
 
   String? _offset;
   late int _page = 1;
@@ -138,7 +147,100 @@ class DynamicsController
   }
 
   @override
-  void onChangeAccount(bool isLogin) => onReload();
+  void onChangeAccount(bool isLogin) {
+    followTagsCache = null;
+    selectedGroup.value = null;
+    groupMids = null;
+    onReload();
+  }
+
+  // Fetch follow tag groups and cache them
+  Future<List<MemberTagItemModel>?> queryFollowTags() {
+    if (followTagsCache != null) {
+      return Future.value(followTagsCache);
+    }
+    if (_queryTagsFuture != null) {
+      return _queryTagsFuture!;
+    }
+    return _queryTagsFuture = MemberHttp.followUpTags().then((res) {
+      _queryTagsFuture = null;
+      if (res case Success(:final response)) {
+        followTagsCache = response;
+        return response;
+      } else {
+        res.toast();
+        return null;
+      }
+    }).catchError((e) {
+      _queryTagsFuture = null;
+      SmartDialog.showToast(e.toString());
+      return null;
+    });
+  }
+
+  // Select a follow tag group and filter dynamics
+  Future<void> selectGroup([int? tagid, String? name]) async {
+    if (_isLoadingGroup) return;
+    if (tagid == null || name == null) {
+      if (selectedGroup.value == null) return;
+      selectedGroup.value = null;
+      groupMids = null;
+      _reloadDynamicTabs();
+      return;
+    }
+
+    _isLoadingGroup = true;
+    try {
+      SmartDialog.showToast('載入分組中…');
+      final Set<int> mids = <int>{};
+      int page = 1;
+      const int ps = 50;
+      const int maxPages = 40;
+      while (page <= maxPages) {
+        final res = await MemberHttp.followUpGroup(
+          mid: Accounts.main.mid,
+          tagid: tagid,
+          pn: page,
+          ps: ps,
+        );
+        if (res case Success(:final response)) {
+          final list = response.list ?? const [];
+          for (final item in list) {
+            mids.add(item.mid);
+          }
+          if (list.length < ps) {
+            break;
+          }
+          page++;
+        } else {
+          res.toast();
+          return;
+        }
+      }
+
+      selectedGroup.value = (tagid: tagid, name: name);
+      groupMids = mids;
+      _reloadDynamicTabs();
+    } catch (e) {
+      SmartDialog.showToast(e.toString());
+    } finally {
+      _isLoadingGroup = false;
+    }
+  }
+
+  void _reloadDynamicTabs() {
+    const types = [
+      DynamicsTabType.all,
+      DynamicsTabType.video,
+      DynamicsTabType.pgc,
+      DynamicsTabType.article,
+    ];
+    for (final type in types) {
+      try {
+        Get.find<DynamicsTabController>(tag: type.name).onReload();
+      } catch (_) {}
+    }
+  }
 
   @override
   Future<LoadingState<FollowUpModel>> customGetData() {

@@ -51,6 +51,7 @@ class DynamicsDataModel {
     Map<String, dynamic> json, {
     DynamicsTabType type = DynamicsTabType.all,
     Set<int>? tempBannedList,
+    Set<int>? allowMids,
   }) {
     hasMore = json['has_more'];
 
@@ -59,6 +60,8 @@ class DynamicsDataModel {
       items = <DynamicItemModel>[];
       late final filterBan =
           type != DynamicsTabType.up && tempBannedList?.isNotEmpty == true;
+      late final filterAllow =
+          type != DynamicsTabType.up && allowMids != null;
       for (final e in list) {
         DynamicItemModel item = DynamicItemModel.fromJson(e);
         if (antiGoodsDyn &&
@@ -80,6 +83,10 @@ class DynamicsDataModel {
         }
         if (filterBan &&
             tempBannedList!.contains(item.modules.moduleAuthor?.mid)) {
+          continue;
+        }
+        if (filterAllow &&
+            !allowMids!.contains(item.modules.moduleAuthor?.mid)) {
           continue;
         }
         items!.add(item);

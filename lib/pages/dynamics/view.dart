@@ -3,6 +3,7 @@ import 'package:PiliPlus/http/loading_state.dart';
 import 'package:PiliPlus/models/common/dynamic/dynamics_type.dart';
 import 'package:PiliPlus/models/common/dynamic/up_panel_position.dart';
 import 'package:PiliPlus/models/dynamics/up.dart';
+import 'package:PiliPlus/models/member/tags.dart';
 import 'package:PiliPlus/pages/common/common_page.dart';
 import 'package:PiliPlus/pages/dynamics/controller.dart';
 import 'package:PiliPlus/pages/dynamics/widgets/up_panel.dart';
@@ -10,6 +11,7 @@ import 'package:PiliPlus/pages/dynamics_create/view.dart';
 import 'package:PiliPlus/pages/dynamics_tab/view.dart';
 import 'package:PiliPlus/pages/main/controller.dart';
 import 'package:PiliPlus/utils/extension/get_ext.dart';
+import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:get/get.dart';
 import 'package:PiliPlus/common/widgets/zh_material.dart' hide DraggableScrollableSheet;
 
@@ -203,6 +205,14 @@ class _DynamicsPageState extends CommonPageState<DynamicsPage>
                 },
               ),
             ),
+            Obx(
+              () => _mainController.accountService.isLogin.value
+                  ? _GroupFilterButton(
+                      dynamicsController: _dynamicsController,
+                      colorScheme: colorScheme,
+                    )
+                  : const SizedBox.shrink(),
+            ),
             actions,
           ],
         ),
@@ -210,6 +220,132 @@ class _DynamicsPageState extends CommonPageState<DynamicsPage>
       drawer: drawer,
       endDrawer: endDrawer,
       body: onBuild(child),
+    );
+  }
+}
+
+class _GroupFilterButton extends StatefulWidget {
+  const _GroupFilterButton({
+    required this.dynamicsController,
+    required this.colorScheme,
+  });
+
+  final DynamicsController dynamicsController;
+  final ColorScheme colorScheme;
+
+  @override
+  State<_GroupFilterButton> createState() => _GroupFilterButtonState();
+}
+
+class _GroupFilterButtonState extends State<_GroupFilterButton> {
+  final GlobalKey<PopupMenuButtonState<MemberTagItemModel?>> _popupKey =
+      GlobalKey();
+
+  DynamicsController get _controller => widget.dynamicsController;
+
+  @override
+  void initState() {
+    super.initState();
+    if (_controller.followTagsCache == null) {
+      _controller.queryFollowTags();
+    }
+  }
+
+  Future<void> _showMenu() async {
+    if (_controller.followTagsCache == null) {
+      SmartDialog.showLoading(msg: '載入分組中…');
+      await _controller.queryFollowTags();
+      SmartDialog.dismiss();
+    }
+    if (!mounted || _controller.followTagsCache == null) return;
+    _popupKey.currentState?.showButtonMenu();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      borderRadius: BorderRadius.circular(4),
+      onTap: _showMenu,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+        child: AbsorbPointer(
+          child: Obx(() {
+            final selected = _controller.selectedGroup.value;
+            final groupName = selected?.name ?? '全部關注';
+            final isSelected = selected != null;
+            final color = isSelected
+                ? widget.colorScheme.primary
+                : widget.colorScheme.onSurface;
+
+            return PopupMenuButton<MemberTagItemModel?>(
+              key: _popupKey,
+              tooltip: '',
+              padding: EdgeInsets.zero,
+              onSelected: (tag) {
+                if (tag == null) {
+                  _controller.selectGroup();
+                } else {
+                  _controller.selectGroup(tag.tagid, tag.name);
+                }
+              },
+              itemBuilder: (context) {
+                final tags = _controller.followTagsCache ?? [];
+                return [
+                  PopupMenuItem<MemberTagItemModel?>(
+                    value: null,
+                    child: Text(
+                      '全部關注',
+                      style: TextStyle(
+                        color: _controller.selectedGroup.value == null
+                            ? widget.colorScheme.primary
+                            : null,
+                      ),
+                    ),
+                  ),
+                  ...tags.map(
+                    (tag) => PopupMenuItem<MemberTagItemModel?>(
+                      value: tag,
+                      child: Text(
+                        '${tag.name}${tag.count != null ? ' (${tag.count})' : ''}',
+                        style: TextStyle(
+                          color: _controller.selectedGroup.value?.tagid ==
+                                  tag.tagid
+                              ? widget.colorScheme.primary
+                              : null,
+                        ),
+                      ),
+                    ),
+                  ),
+                ];
+              },
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 120),
+                    child: Text(
+                      groupName,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: (TabBarTheme.of(context).labelStyle ??
+                              const TextStyle())
+                          .copyWith(
+                        fontSize: 13,
+                        color: color,
+                      ),
+                    ),
+                  ),
+                  Icon(
+                    Icons.arrow_drop_down,
+                    size: 18,
+                    color: color,
+                  ),
+                ],
+              ),
+            );
+          }),
+        ),
+      ),
     );
   }
 }

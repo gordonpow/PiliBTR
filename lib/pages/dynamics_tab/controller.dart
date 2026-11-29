@@ -15,6 +15,14 @@ class DynamicsTabController
     extends CommonListController<DynamicsDataModel, DynamicItemModel>
     with AccountMixin {
   DynamicsTabController({required this.dynamicsType});
+
+  bool _hasMore = false;
+
+  /// Group filter: a page can be empty after filtering while the feed still
+  /// has more, so an empty page does not end the list then.
+  @override
+  bool get endIfNullOrEmpty =>
+      dynamicsType == .up || dynamicsController.groupMids == null || !_hasMore;
   final DynamicsTabType dynamicsType;
 
   String? offset;
@@ -40,6 +48,7 @@ class DynamicsTabController
   @override
   List<DynamicItemModel>? getDataList(DynamicsDataModel response) {
     offset = response.offset;
+    _hasMore = response.hasMore == true;
     return response.items;
   }
 
@@ -50,6 +59,7 @@ class DynamicsTabController
         type: dynamicsType,
         hostMid: dynamicsController.hostMid,
         tempBannedList: dynamicsController.tempBannedList,
+        allowMids: dynamicsType == .up ? null : dynamicsController.groupMids,
       );
 
   Future<void> onRemove(int index, dynamic dynamicId) async {
