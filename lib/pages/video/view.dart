@@ -156,6 +156,7 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
 
     videoDetailController.plPlayerController.onPlayRepeatChanged =
         videoDetailController.cancelUpNext;
+    videoDetailController.scrollCtr.addListener(_onUpNextScroll);
 
     if (videoDetailController.removeSafeArea) {
       hideSystemBar();
@@ -334,18 +335,43 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
     if (ctr.controlsLock.value) ctr.onLockControl(false);
   }
 
-  /// 使用者拖動捲動清單時取消自動連播倒數。
+  /// 使用者拖動捲動清單時中止自動連播倒數；捲回播放器完整可見時
+  /// （[_onUpNextScroll]）從 5 重新開始。播放器不會被捲走的版面
+  /// （沒有 NestedScrollView）照舊直接取消。
   Widget _upNextScrollCancel(Widget child) =>
       NotificationListener<ScrollNotification>(
         onNotification: (notification) {
           if (notification is ScrollUpdateNotification &&
-              notification.dragDetails != null) {
-            videoDetailController.cancelUpNext();
+              notification.dragDetails != null &&
+              videoDetailController.upNextSeconds.value != null) {
+            if (videoDetailController.scrollCtr.hasClients) {
+              videoDetailController.pauseUpNextByScroll();
+            } else {
+              videoDetailController.cancelUpNext();
+            }
+          } else if (notification is ScrollEndNotification) {
+            // 外層沒有捲動（例如在頂部往下拉）時 listener 不會觸發。
+            _onUpNextScroll();
           }
           return false;
         },
         child: child,
       );
+
+  /// 外層捲動回到頂部（播放器完整可見）時恢復被捲動中止的倒數。
+  void _onUpNextScroll() {
+    final scrollCtr = videoDetailController.scrollCtr;
+    if (!scrollCtr.hasClients || scrollCtr.offset > 0) return;
+    final ctr = plPlayerController;
+    if (ctr == null ||
+        !ctr.playerStatus.isCompleted ||
+        ctr.isPipMode ||
+        ctr.playRepeat != PlayRepeat.autoPlayRelated ||
+        !(ModalRoute.of(context)?.isCurrent ?? false)) {
+      return;
+    }
+    videoDetailController.resumeUpNextIfPaused();
+  }
 
   // 继续播放或重新播放
   void continuePlay() {
@@ -413,6 +439,7 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
 
   @override
   void dispose() {
+    videoDetailController.scrollCtr.removeListener(_onUpNextScroll);
     videoDetailController.cancelUpNext();
     if (videoDetailController.plPlayerController.onPlayRepeatChanged ==
         videoDetailController.cancelUpNext) {
@@ -730,29 +757,7 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
   }
 
   Widget _buildOverlayToolBar(double scrollRatio) {
-    final IconData icon;
-    final String playStat;
-    if (videoDetailController.playedTime == null) {
-      icon = Icons.play_arrow_rounded;
-      playStat = '立即';
-    } else if (plPlayerController!.isCompleted) {
-      icon = CustomIcons.replay_rounded;
-      playStat = '重新';
-    } else {
-      icon = Icons.play_arrow_rounded;
-      playStat = '繼續';
-    }
-    final playBtn = Row(
-      spacing: 2,
-      mainAxisSize: .min,
-      children: [
-        Icon(icon, color: colorScheme.primary),
-        Text(
-          '$playStat播放',
-          style: TextStyle(color: colorScheme.primary),
-        ),
-      ],
-    );
+    // 收合列不顯示「立即／繼續／重新播放」按鈕（使用者要求）。
     return Opacity(
       opacity: videoDetailController.scrollRatio.value,
       child: Container(
@@ -798,7 +803,6 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
                   ],
                 ),
               ),
-              Center(child: playBtn),
               Align(
                 alignment: .centerRight,
                 child: videoDetailController.playedTime == null

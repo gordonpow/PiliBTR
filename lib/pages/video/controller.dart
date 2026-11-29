@@ -109,6 +109,14 @@ class VideoDetailController extends GetxController
   VoidCallback? _upNextOnCancel;
   ({String title, String? cover})? upNextInfo;
 
+  /// 倒數被往下捲動中止時保留的參數；捲回播放器時用它從 5 重新倒數。
+  ({
+    VoidCallback play,
+    ({String title, String? cover})? info,
+    VoidCallback? onCancel,
+  })?
+  _upNextPaused;
+
   /// 開始 5 秒倒數，歸零時呼叫 [playNext]。
   void startUpNext(
     VoidCallback playNext, {
@@ -136,7 +144,25 @@ class VideoDetailController extends GetxController
     _upNextTimer = null;
     _upNextPlay = null;
     _upNextOnCancel = null;
+    _upNextPaused = null;
     if (upNextSeconds.value != null) upNextSeconds.value = null;
+  }
+
+  /// 使用者往下捲動：停止倒數，但保留下一部，捲回播放器時
+  /// [resumeUpNextIfPaused] 會從 5 重新開始。
+  void pauseUpNextByScroll() {
+    final play = _upNextPlay;
+    if (_upNextTimer == null || play == null) return;
+    final paused = (play: play, info: upNextInfo, onCancel: _upNextOnCancel);
+    cancelUpNext();
+    _upNextPaused = paused;
+  }
+
+  /// 捲回播放器：若倒數曾被捲動中止，從 5 重新開始。
+  void resumeUpNextIfPaused() {
+    final paused = _upNextPaused;
+    if (paused == null) return;
+    startUpNext(paused.play, info: paused.info, onCancel: paused.onCancel);
   }
 
   /// 使用者按下「取消」：取消倒數，並執行 [startUpNext] 的 onCancel。
