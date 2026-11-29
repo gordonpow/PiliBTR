@@ -3,6 +3,29 @@ import 'package:PiliPlus/common/widgets/zh_material.dart';
 import 'package:PiliPlus/utils/visible_prefetch.dart';
 import 'package:flutter/gestures.dart';
 
+/// Stops touch and swipe previews of the cards below it while [isBlocked]
+/// returns true (for example the related list while the main video plays:
+/// a preview would pause it, and the paused player collapses on scroll).
+/// Long-press previews are not affected.
+class SwipePreviewBlock extends InheritedWidget {
+  const SwipePreviewBlock({
+    super.key,
+    required this.isBlocked,
+    required super.child,
+  });
+
+  final bool Function() isBlocked;
+
+  static bool blocked(BuildContext context) =>
+      context
+          .getInheritedWidgetOfExactType<SwipePreviewBlock>()
+          ?.isBlocked() ??
+      false;
+
+  @override
+  bool updateShouldNotify(SwipePreviewBlock oldWidget) => false;
+}
+
 /// A video card that plays a preview as soon as a finger touches it. It
 /// registers itself so [SwipePreviewDetector] can find the card under the
 /// finger.
@@ -109,6 +132,7 @@ class _SwipePreviewTargetState extends State<SwipePreviewTarget>
     // A page on top of this one, or a hidden tab: do nothing.
     if (ModalRoute.of(context)?.isCurrent == false) return;
     if (!TickerMode.valuesOf(context).enabled) return;
+    if (SwipePreviewBlock.blocked(context)) return;
     final item = widget.item;
     if (VideoPreview.active.value == item) return;
     widget.onPrefetch();

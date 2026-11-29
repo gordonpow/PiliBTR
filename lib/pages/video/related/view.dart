@@ -1,6 +1,7 @@
 import 'package:PiliPlus/common/skeleton/video_card_v.dart';
 import 'package:PiliPlus/common/sliver_single_child_delegate.dart';
 import 'package:PiliPlus/common/widgets/loading_widget/http_error.dart';
+import 'package:PiliPlus/common/widgets/video_card/swipe_preview.dart';
 import 'package:PiliPlus/common/widgets/video_card/video_card_h.dart';
 import 'package:PiliPlus/common/widgets/video_card/video_card_style.dart';
 import 'package:PiliPlus/common/widgets/video_card/video_preview.dart';
@@ -115,13 +116,19 @@ class _RelatedVideoPanelState extends State<RelatedVideoPanel> {
   @override
   Widget build(BuildContext context) {
     final gridDelegate = _gridDelegate(context);
-    return SliverPadding(
+    // 主影片播放中不要觸控預覽：預覽會暫停主影片，暫停的播放器在捲動時會縮起來。
+    final child = SliverPadding(
       padding: VideoCardStyle.sidePadding.add(
         const EdgeInsets.only(top: 7, bottom: 100),
       ),
       sliver: Obx(
         () => _buildBody(_relatedController.loadingState.value, gridDelegate),
       ),
+    );
+    return SwipePreviewBlock(
+      isBlocked: () =>
+          PlPlayerController.instance?.playerStatus.isPlaying ?? false,
+      child: child,
     );
   }
 
