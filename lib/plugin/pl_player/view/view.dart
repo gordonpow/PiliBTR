@@ -1056,14 +1056,13 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
     final seconds = newPos ~/ 1000;
     plPlayerController
       ..seekToPos = Duration(milliseconds: newPos)
-      ..seekPosition.value = seconds;
-    if (!plPlayerController.isFileSource &&
-        plPlayerController.showSeekPreview) {
-      plPlayerController.updatePreviewIndex(seconds);
-    }
+      ..seekPosition.value = seconds
+      // 主畫面即時顯示拖到的位置（不顯示縮圖卡）。
+      ..scrubTo(Duration(milliseconds: newPos));
   }
 
   void _onHorizontalDragEnd() {
+    plPlayerController.endScrub();
     if (plPlayerController.seekToPos case final seekToPos?) {
       feedBack();
       plPlayerController

@@ -97,11 +97,22 @@ Widget buildSeekPreviewWidget(
             );
             int align = index % totalPerImage;
             int x = align % imgXLen;
-            int y = align ~/ imgYLen;
+            int y = align ~/ imgXLen;
             final url = data.image[pageIndex];
 
-            final dx = plPlayerController.hoverDx;
-            final hovering = dx != null;
+            final hoverDx = plPlayerController.hoverDx;
+            final hovering = hoverDx != null;
+            // Touch drag (progress bar or horizontal swipe) has no hover
+            // position: place the preview above the thumb's position on the
+            // progress bar so it follows the seek position.
+            final seconds = plPlayerController.seekPosition.value;
+            final total = plPlayerController.duration.value;
+            final double dx =
+                hoverDx ??
+                (total > 0
+                    ? (seconds / total).clamp(0.0, 1.0) *
+                          (maxWidth - 2 * _kBarMargin)
+                    : (maxWidth - 2 * _kBarMargin) / 2);
             final position = hovering
                 ? DurationUtils.formatDuration(
                     plPlayerController.seekPosition.value,
@@ -116,6 +127,8 @@ Widget buildSeekPreviewWidget(
                 y: y,
                 imgXSize: imgXSize,
                 imgYSize: imgYSize,
+                imgXLen: imgXLen,
+                imgYLen: imgYLen,
                 height: height,
                 imageCache: plPlayerController.previewCache,
                 onSetSize: (xSize, ySize) => data
@@ -126,21 +139,20 @@ Widget buildSeekPreviewWidget(
               ),
             );
 
-            if (hovering) {
-              final width = height * imgXSize / imgYSize;
-              final left = clampDouble(
-                dx - width / 2 + _kBarMargin,
-                _kBarMargin,
-                maxWidth - width - _kBarMargin,
-              );
+            final width = imgXSize > 0 && imgYSize > 0
+                ? height * imgXSize / imgYSize
+                : height * 16 / 9;
+            final left = clampDouble(
+              dx - width / 2 + _kBarMargin,
+              _kBarMargin,
+              math.max(_kBarMargin, maxWidth - width - _kBarMargin),
+            );
 
-              return Positioned(
-                left: left,
-                bottom: 80,
-                child: child,
-              );
-            }
-            return Center(child: child);
+            return Positioned(
+              left: left,
+              bottom: 80,
+              child: child,
+            );
           },
         );
       } catch (e) {
@@ -160,6 +172,8 @@ class VideoShotImage extends StatefulWidget {
     required this.y,
     required this.imgXSize,
     required this.imgYSize,
+    required this.imgXLen,
+    required this.imgYLen,
     required this.height,
     required this.onSetSize,
     required this.isMounted,
@@ -172,6 +186,8 @@ class VideoShotImage extends StatefulWidget {
   final int y;
   final double imgXSize;
   final double imgYSize;
+  final int imgXLen;
+  final int imgYLen;
   final double height;
   final Function(double imgXSize, double imgYSize) onSetSize;
   final ValueGetter<bool> isMounted;
@@ -227,8 +243,8 @@ class _VideoShotImageState extends State<VideoShotImage> {
   void _initSize() {
     if (widget.imgXSize == 0) {
       if (_image != null) {
-        final imgXSize = _image!.width / 10;
-        final imgYSize = _image!.height / 10;
+        final imgXSize = _image!.width / widget.imgXLen;
+        final imgYSize = _image!.height / widget.imgYLen;
         final height = widget.height;
         final width = height * imgXSize / imgYSize;
         _setRect(width, height);
@@ -253,6 +269,13 @@ class _VideoShotImageState extends State<VideoShotImage> {
   }
 
   void _setSrcRect(double imgXSize, double imgYSize) {
+    // Use the decoded image's real cell size. Large sprites (e.g. 4800x2700)
+    // may be downscaled on decode to fit the GPU's max texture size, so the
+    // API's img_x_size / img_y_size no longer match the decoded pixels.
+    if (_image case final image?) {
+      imgXSize = image.width / widget.imgXLen;
+      imgYSize = image.height / widget.imgYLen;
+    }
     _srcRect = Rect.fromLTWH(
       widget.x * imgXSize,
       widget.y * imgYSize,
@@ -266,6 +289,7 @@ class _VideoShotImageState extends State<VideoShotImage> {
     _image = widget.imageCache[url];
     if (_image != null) {
       _initSizeIfNeeded();
+      _setSrcRect(widget.imgXSize, widget.imgYSize);
     } else if (!widget.imageCache.containsKey(url)) {
       widget.imageCache[url] = null;
       _getImg(url).then((image) {
@@ -273,9 +297,10 @@ class _VideoShotImageState extends State<VideoShotImage> {
           if (widget.isMounted()) {
             widget.imageCache[url] = image;
           }
-          if (mounted) {
+          if (mounted && widget.url == url) {
             _image = image;
             _initSizeIfNeeded();
+            _setSrcRect(widget.imgXSize, widget.imgYSize);
             setState(() {});
           }
         } else {

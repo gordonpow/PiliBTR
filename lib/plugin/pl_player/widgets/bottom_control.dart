@@ -33,17 +33,22 @@ class BottomControl extends StatelessWidget {
   }
 
   void onDragUpdate(ThumbDragDetails duration) {
-    if (!controller.isFileSource && controller.showSeekPreview) {
-      controller.updatePreviewIndex(duration.seconds);
-      if (controller.hoverDx != null) {
-        controller.hoverDx = duration.localPosition.dx;
+    // 桌面版滑鼠懸停時仍用縮圖預覽；觸控拖動改為主畫面即時跳到該位置。
+    if (controller.hoverDx != null) {
+      if (!controller.isFileSource && controller.showSeekPreview) {
+        controller
+          ..updatePreviewIndex(duration.seconds)
+          ..hoverDx = duration.localPosition.dx;
       }
+    } else {
+      controller.scrubTo(Duration(seconds: duration.seconds));
     }
     controller.seekPosition.value = duration.seconds;
   }
 
   void onSeek(int milliseconds) {
     controller
+      ..endScrub()
       ..hoverDx = null
       ..position.value = milliseconds ~/ 1000
       ..onSeekEnd()

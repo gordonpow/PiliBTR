@@ -1518,6 +1518,78 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     }
   }
 
+  Timer? _scrubTimer;
+  Duration? _scrubTarget;
+  Duration? _lastScrubbed;
+  bool _scrubPaused = false;
+
+  /// 拖動進度（進度條或畫面左右滑）時即時把主畫面跳到 [position]：
+  /// 每 100 ms 最多一次，用精確 seek（暫停中由 mpv 解碼到目標影格，畫面跟手），
+  /// 放開時由 [endScrub] 後的 [seekTo] 再跳一次正式位置。
+  /// 拖動中暫停 mpv：否則手指停住時每次 seek 都回到同一個關鍵影格再播一小段，
+  /// 畫面會循環並閃緩衝圖示。
+  void scrubTo(Duration position) {
+    if (_playerCount == 0 || isLive) return;
+    if (!_scrubPaused && playerStatus.isPlaying) {
+      _scrubPaused = true;
+      _setMpvPause(true);
+    }
+    // 手指幾乎沒動時不要重複 seek。
+    final last = _lastScrubbed;
+    if (last != null &&
+        (position - last).inMilliseconds.abs() < 80) {
+      return;
+    }
+    _scrubTarget = position;
+    if (_scrubTimer != null) return;
+    _doScrub();
+    _scrubTimer = Timer.periodic(const Duration(milliseconds: 100), (timer) {
+      if (_scrubTarget == null) {
+        timer.cancel();
+        if (identical(_scrubTimer, timer)) _scrubTimer = null;
+      } else {
+        _doScrub();
+      }
+    });
+  }
+
+  void _doScrub() {
+    final target = _scrubTarget;
+    _scrubTarget = null;
+    if (target == null) return;
+    _lastScrubbed = target;
+    try {
+      _videoPlayerController?.command([
+        'seek',
+        (target.inMilliseconds / 1000).toStringAsFixed(3),
+        'absolute+exact',
+      ]);
+    } catch (e) {
+      if (kDebugMode) debugPrint('scrub failed: $e');
+    }
+  }
+
+  void _setMpvPause(bool pause) {
+    try {
+      _videoPlayerController?.command(['set', 'pause', pause ? 'yes' : 'no']);
+    } catch (e) {
+      if (kDebugMode) debugPrint('scrub pause failed: $e');
+    }
+  }
+
+  /// 拖動結束：停止即時 seek，恢復拖動前的播放狀態
+  /// （之後呼叫 [seekTo] 跳到精確位置）。
+  void endScrub() {
+    _scrubTimer?.cancel();
+    _scrubTimer = null;
+    _scrubTarget = null;
+    _lastScrubbed = null;
+    if (_scrubPaused) {
+      _scrubPaused = false;
+      _setMpvPause(false);
+    }
+  }
+
   /// 跳转至指定位置
   Future<void> seekTo(Duration position, {bool isSeek = true}) async {
     if (_playerCount == 0) {
@@ -1611,6 +1683,9 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
   void onSeekEnd() {
     if (showSeekPreview) {
       showPreview.value = false;
+      // videoshot sometimes returns an empty index; retry on the next drag
+      // instead of keeping the preview off for the whole video.
+      if (videoShot is Error) videoShot = null;
     }
     hasToasted = false;
     isSeeking.value = false;
@@ -2192,7 +2267,19 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
   }
 
   Future<void> getVideoShot() async {
-    videoShot = await VideoHttp.videoshot(bvid: bvid, cid: cid!);
+    final reqCid = cid;
+    LoadingState<VideoShotData> res;
+    try {
+      res = await VideoHttp.videoshot(bvid: bvid, cid: reqCid!);
+    } catch (e) {
+      // A thrown request left videoShot loading forever: no preview for
+      // the whole video. Error lets the next drag retry.
+      res = Error(e.toString());
+    }
+    if (kDebugMode) debugPrint('videoshot $bvid/$reqCid: $res');
+    // The video changed while loading: drop the old result.
+    if (reqCid != cid) return;
+    videoShot = res;
   }
 
   int _screenshotState = 0;
