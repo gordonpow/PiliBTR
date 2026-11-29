@@ -4,12 +4,18 @@ import 'dart:io';
 
 import 'package:PiliPlus/common/widgets/thin_progress_bar.dart';
 import 'package:PiliPlus/common/widgets/zh_material.dart';
+import 'package:PiliPlus/http/loading_state.dart';
+import 'package:PiliPlus/http/search.dart';
+import 'package:PiliPlus/models/video/play/url.dart';
 import 'package:PiliPlus/pages/video/controller.dart';
 import 'package:PiliPlus/pages/video/introduction/pgc/controller.dart';
 import 'package:PiliPlus/pages/video/introduction/ugc/controller.dart';
 import 'package:PiliPlus/services/download/download_manager.dart';
 import 'package:PiliPlus/utils/device_utils.dart';
 import 'package:PiliPlus/utils/extension/file_ext.dart';
+import 'package:PiliPlus/utils/id_utils.dart';
+import 'package:PiliPlus/utils/play_url_cache.dart';
+import 'package:PiliPlus/utils/video_utils.dart';
 import 'package:PiliPlus/utils/mp4_mux.dart';
 import 'package:PiliPlus/utils/permission_handler.dart';
 import 'package:PiliPlus/utils/speed_format.dart';
@@ -188,6 +194,118 @@ abstract final class VideoExport {
       audioUrl: audioUrl,
       tmpDir: tmp,
     );
+    await _begin(task);
+  }
+
+  /// Downloads a video from a card (long press menu), without the video
+  /// page: gets the streams at the default quality (the highest one that is
+  /// not above it) and starts the same download as [start].
+  static Future<void> startFromCard({
+    int? aid,
+    String? bvid,
+    int? cid,
+    String? title,
+    String? cover,
+  }) async {
+    if (current.value != null) {
+      SmartDialog.showToast('已有影片正在下載，可在「我的 → 快取與下載」管理');
+      return;
+    }
+    if (!await _requestPermission()) return;
+    SmartDialog.showToast('正在取得影片…');
+    try {
+      if (bvid == null || bvid.isEmpty) {
+        if (aid == null) {
+          SmartDialog.showToast('無法下載：缺少影片編號');
+          return;
+        }
+        bvid = IdUtils.av2bv(aid);
+      }
+      if (cid == null) {
+        final page = await SearchHttp.ab2cWithDimension(aid: aid, bvid: bvid);
+        cid = page?.cid;
+        if (cid == null) {
+          SmartDialog.showToast('無法下載：取得影片資訊失敗');
+          return;
+        }
+      }
+      final params = await PlayUrlCache.defaultParams();
+      final res = await PlayUrlCache.get(
+        bvid: bvid,
+        cid: cid,
+        params: params,
+      );
+      final Dash? dash;
+      switch (res) {
+        case Success(:final response):
+          dash = response.dash;
+        case Error(:final errMsg):
+          SmartDialog.showToast('無法下載：${errMsg ?? '取得影片網址失敗'}');
+          return;
+        default:
+          dash = null;
+      }
+      final videos = dash?.video;
+      if (dash == null || videos == null || videos.isEmpty) {
+        SmartDialog.showToast('無法下載：此影片沒有可下載的串流');
+        return;
+      }
+      // Highest quality that is not above the default; if all are above it,
+      // the lowest one.
+      final sorted = List.of(videos)..sort((a, b) => a.id.compareTo(b.id));
+      final within = sorted.where((v) => v.id <= params.qn).toList();
+      final qa = within.isNotEmpty ? within.last.id : sorted.first.id;
+      // Same quality: prefer H.264 (plays on all devices), then bit rate.
+      final cands = sorted.where((v) => v.id == qa).toList()
+        ..sort((a, b) {
+          final avc = (b.codecid == 7 ? 1 : 0) - (a.codecid == 7 ? 1 : 0);
+          return avc != 0
+              ? avc
+              : (b.bandWidth ?? 0).compareTo(a.bandWidth ?? 0);
+        });
+      final video = cands.first;
+      final audios = dash.audio;
+      final audio = audios == null || audios.isEmpty
+          ? null
+          : (List.of(audios)..sort(
+                  (a, b) => (b.bandWidth ?? 0).compareTo(a.bandWidth ?? 0),
+                ))
+                .first;
+      final videoUrl = VideoUtils.getCdnUrl(video.playUrls);
+      final audioUrl = audio == null
+          ? null
+          : VideoUtils.getCdnUrl(audio.playUrls, isAudio: true);
+      if (videoUrl.isEmpty) {
+        SmartDialog.showToast('無法下載：此影片沒有可下載的串流');
+        return;
+      }
+      // Another download may have started while the streams loaded.
+      if (current.value != null) {
+        SmartDialog.showToast('已有影片正在下載，可在「我的 → 快取與下載」管理');
+        return;
+      }
+      final tmp = Directory(
+        '${(await getTemporaryDirectory()).path}/export/$cid',
+      );
+      await _begin(
+        ExportTask(
+          cid: cid,
+          bvid: bvid,
+          title: title == null || title.isEmpty ? bvid : title,
+          cover: cover ?? '',
+          videoUrl: videoUrl,
+          audioUrl: audioUrl,
+          tmpDir: tmp,
+        ),
+      );
+    } catch (e) {
+      if (kDebugMode) debugPrint('video export startFromCard: $e');
+      SmartDialog.showToast('無法下載：$e');
+    }
+  }
+
+  /// Shared by [start] and [startFromCard]: runs [task].
+  static Future<void> _begin(ExportTask task) async {
     current.value = task;
     try {
       await _prepareTmp(task);
@@ -515,12 +633,14 @@ abstract final class VideoExport {
     return file;
   }
 
-  /// Progress card at the bottom of the screen. Touches go through to the
+  /// Small download button at the top right (like the download button of
+  /// Chrome): a ring shows the progress, tap opens the 下載 tab. It hides
+  /// when the download ends ([_finish]). Touches elsewhere go through to the
   /// page, so the user can keep watching.
   static void _showPanel() {
     SmartDialog.show(
       tag: _tag,
-      alignment: Alignment.bottomCenter,
+      alignment: Alignment.topRight,
       usePenetrate: true,
       maskColor: Colors.transparent,
       clickMaskDismiss: false,
@@ -528,22 +648,57 @@ abstract final class VideoExport {
       builder: (context) {
         final colorScheme = ColorScheme.of(context);
         return SafeArea(
-          child: Container(
-            margin: const EdgeInsets.fromLTRB(12, 0, 12, 12),
-            padding: const EdgeInsets.fromLTRB(16, 10, 4, 10),
-            constraints: const BoxConstraints(maxWidth: 480),
-            decoration: BoxDecoration(
+          child: Padding(
+            // Below the app bar, so its buttons stay usable.
+            padding: const EdgeInsets.fromLTRB(0, kToolbarHeight + 4, 12, 0),
+            child: Material(
               color: colorScheme.surfaceContainerHigh,
-              borderRadius: const BorderRadius.all(Radius.circular(12)),
-              boxShadow: const [
-                BoxShadow(blurRadius: 8, color: Color(0x33000000)),
-              ],
+              shape: const CircleBorder(),
+              elevation: 3,
+              child: InkWell(
+                customBorder: const CircleBorder(),
+                onTap: () => Get.toNamed('/download', arguments: {'tab': 1}),
+                child: SizedBox(
+                  width: 44,
+                  height: 44,
+                  child: Obx(() {
+                    final t = current.value;
+                    if (t == null) return const SizedBox.shrink();
+                    final stage = t.stage.value;
+                    final p = t.progress.value;
+                    return Tooltip(
+                      message: '下載管理',
+                      child: Stack(
+                        alignment: Alignment.center,
+                        children: [
+                          SizedBox(
+                            width: 36,
+                            height: 36,
+                            child: CircularProgressIndicator(
+                              // Null (unknown size or merging): spinning ring.
+                              value: stage == .merging ? null : p,
+                              strokeWidth: 3,
+                              color: stage == .paused
+                                  ? colorScheme.outline
+                                  : colorScheme.primary,
+                              backgroundColor: colorScheme.outlineVariant
+                                  .withValues(alpha: 0.5),
+                            ),
+                          ),
+                          Icon(
+                            stage == .paused
+                                ? Icons.pause_rounded
+                                : Icons.download_rounded,
+                            size: 20,
+                            color: colorScheme.onSurface,
+                          ),
+                        ],
+                      ),
+                    );
+                  }),
+                ),
+              ),
             ),
-            child: Obx(() {
-              final t = current.value;
-              if (t == null) return const SizedBox.shrink();
-              return ExportTaskTile(task: t, compact: true);
-            }),
           ),
         );
       },

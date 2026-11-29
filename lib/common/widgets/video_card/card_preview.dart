@@ -38,9 +38,31 @@ class CardPreview {
 
   /// For `InkWell.onLongPress`: the preview already started on touch, so stop
   /// it and run the original long press action [second].
+  ///
+  /// If [second] opens the long press popup (`imageSaveDialog`), the popup
+  /// takes the preview over and stops it when it closes. Otherwise the
+  /// preview stops here.
   void longPress(VoidCallback second) {
-    VideoPreview.stop(item);
-    second();
+    _pending = this;
+    try {
+      second();
+    } finally {
+      // Still pending: the popup did not take it.
+      if (identical(_pending, this)) {
+        _pending = null;
+        VideoPreview.stop(item);
+      }
+    }
+  }
+
+  static CardPreview? _pending;
+
+  /// For `imageSaveDialog`: the preview of the card whose long press is
+  /// running now, if any. Taking it hands the preview over to the popup.
+  static CardPreview? takePending() {
+    final p = _pending;
+    _pending = null;
+    return p;
   }
 
   /// For `InkWell.onLongPress` of a card whose old action may be null.
@@ -61,18 +83,31 @@ class CardPreview {
   }
 
   /// The preview over the cover. Put it in a [Stack] of the cover.
-  Widget overlay({BorderRadius? radius}) {
+  ///
+  /// [inPopup]: the copy in the long press popup. The card's own copy hides
+  /// while the popup plays the same item, so only one preview uses the
+  /// shared player.
+  Widget overlay({BorderRadius? radius, bool inPopup = false}) {
     if (!canPreview) return const SizedBox.shrink();
     return Positioned.fill(
-      child: ValueListenableBuilder(
-        valueListenable: VideoPreview.active,
-        builder: (context, active, _) {
-          if (active != item) return const SizedBox.shrink();
+      child: ListenableBuilder(
+        listenable: Listenable.merge([
+          VideoPreview.active,
+          VideoPreview.popupItem,
+        ]),
+        builder: (context, _) {
+          if (VideoPreview.active.value != item) {
+            return const SizedBox.shrink();
+          }
+          if (!inPopup && VideoPreview.popupItem.value == item) {
+            return const SizedBox.shrink();
+          }
           final preview = InlineVideoPreview(
             item: item,
             aid: aid,
             bvid: bvid,
             cid: cid,
+            inPopup: inPopup,
           );
           return radius == null
               ? preview
@@ -81,6 +116,9 @@ class CardPreview {
       ),
     );
   }
+
+  /// True when the long press popup can play a preview of this card.
+  bool get canPopupPreview => canPreview && VideoPreview.enabled;
 
   /// Makes the card a target of the swipe preview.
   Widget wrapTarget(Widget child) => canPreview

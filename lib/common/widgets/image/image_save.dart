@@ -2,7 +2,10 @@ import 'package:PiliPlus/common/style.dart';
 import 'package:PiliPlus/common/widgets/button/icon_button.dart';
 import 'package:PiliPlus/common/widgets/image/network_img_layer.dart';
 import 'package:PiliPlus/common/widgets/selection_text.dart';
+import 'package:PiliPlus/common/widgets/video_card/card_preview.dart';
+import 'package:PiliPlus/common/widgets/video_card/video_preview.dart';
 import 'package:PiliPlus/http/user.dart';
+import 'package:PiliPlus/services/download/video_export.dart';
 import 'package:PiliPlus/pages/common/publish/publish_route.dart';
 import 'package:PiliPlus/utils/image_utils.dart';
 import 'package:PiliPlus/utils/platform_utils.dart';
@@ -34,34 +37,74 @@ void imageSaveDialog({
   String? bvid,
   Orientation orientation = .landscape,
   double aspectRatio = Style.aspectRatio16x9,
+  CardPreview? preview,
 }) {
-  Get.key.currentState!.push(
-    PublishRoute(
-      transitionDuration: const Duration(milliseconds: 200),
-      pageBuilder: (context, animation, secondaryAnimation) {
-        final colorScheme = ColorScheme.of(context);
-        final double width, height;
-        switch (orientation) {
-          case .portrait:
-            height = MediaQuery.sizeOf(context).shortestSide * 0.8;
-            width = height * aspectRatio;
-          case .landscape:
-            width = MediaQuery.sizeOf(context).shortestSide - 16;
-            height = width / aspectRatio;
-        }
+  // A card long press hands its preview over (see CardPreview.longPress).
+  final taken = CardPreview.takePending();
+  final CardPreview? pv = preview ?? taken;
+  final bool hasPreview =
+      pv != null && pv.canPopupPreview && orientation == Orientation.landscape;
+  if (pv != null) {
+    if (hasPreview) {
+      // `active` stays the card item (the related page needs it).
+      VideoPreview.popupItem.value = pv.item;
+      if (VideoPreview.active.value != pv.item) VideoPreview.start(pv.item);
+    } else {
+      VideoPreview.stop(pv.item);
+    }
+  }
+  final route = PublishRoute(
+    transitionDuration: const Duration(milliseconds: 200),
+    pageBuilder: (context, animation, secondaryAnimation) {
+      final colorScheme = ColorScheme.of(context);
+      final double width, height;
+      switch (orientation) {
+        case .portrait:
+          height = MediaQuery.sizeOf(context).shortestSide * 0.8;
+          width = height * aspectRatio;
+        case .landscape:
+          width = MediaQuery.sizeOf(context).shortestSide - 16;
+          height = width / aspectRatio;
+      }
 
-        return Center(
-          child: Container(
-            width: width,
-            margin: const .symmetric(horizontal: Style.safeSpace),
-            decoration: _ImageDecoration(
-              imageHeight: height,
-              color: colorScheme.surface,
-              borderRadius: const .all(Style.imgRadius),
-            ),
-            child: Column(
-              mainAxisSize: .min,
-              children: [
+      return Center(
+        child: Container(
+          width: width,
+          margin: const .symmetric(horizontal: Style.safeSpace),
+          decoration: _ImageDecoration(
+            imageHeight: height,
+            imageHittable: hasPreview,
+            color: colorScheme.surface,
+            borderRadius: const .all(Style.imgRadius),
+          ),
+          child: Column(
+            mainAxisSize: .min,
+            children: [
+              if (hasPreview)
+                SizedBox(
+                  width: width,
+                  height: height,
+                  child: Stack(
+                    children: [
+                      IgnorePointer(
+                        child: NetworkImgLayer(
+                          src: cover,
+                          quality: 100,
+                          width: width,
+                          height: height,
+                          borderRadius: const .vertical(
+                            top: Style.imgRadius,
+                          ),
+                        ),
+                      ),
+                      pv.overlay(
+                        radius: const .vertical(top: Style.imgRadius),
+                        inPopup: true,
+                      ),
+                    ],
+                  ),
+                )
+              else
                 IgnorePointer(
                   child: NetworkImgLayer(
                     src: cover,
@@ -71,82 +114,94 @@ void imageSaveDialog({
                     borderRadius: const .vertical(top: Style.imgRadius),
                   ),
                 ),
-                Padding(
-                  padding: const .fromLTRB(12, 10, 8, 10),
-                  child: Row(
-                    children: [
-                      if (title != null)
-                        Expanded(
-                          child: SelectionText(
-                            title,
-                            style: TextStyle(
-                              fontSize: 14,
-                              color: colorScheme.onSurface,
-                            ),
+              Padding(
+                padding: const .fromLTRB(12, 10, 8, 10),
+                child: Row(
+                  children: [
+                    if (title != null)
+                      Expanded(
+                        child: SelectionText(
+                          title,
+                          style: TextStyle(
+                            fontSize: 14,
+                            color: colorScheme.onSurface,
                           ),
+                        ),
+                      )
+                    else
+                      const Spacer(),
+                    if (aid != null || bvid != null)
+                      iconButton(
+                        iconSize: _iconSize,
+                        tooltip: '稍後再看',
+                        onPressed: () => {
+                          Get.back(),
+                          UserHttp.toViewLater(aid: aid, bvid: bvid),
+                        },
+                        icon: const Icon(Icons.watch_later_outlined),
+                      ),
+                    if (cover != null && cover.isNotEmpty) ...[
+                      if (PlatformUtils.isMobile)
+                        iconButton(
+                          iconSize: _iconSize,
+                          tooltip: '分享',
+                          onPressed: () {
+                            Get.back();
+                            ImageUtils.onShareImg(cover);
+                          },
+                          icon: const Icon(Icons.share),
                         )
                       else
-                        const Spacer(),
-                      if (aid != null || bvid != null)
                         iconButton(
-                          iconSize: _iconSize,
-                          tooltip: '稍後再看',
-                          onPressed: () => {
-                            Get.back(),
-                            UserHttp.toViewLater(aid: aid, bvid: bvid),
+                          iconSize: 18,
+                          tooltip: '複製連結',
+                          onPressed: () {
+                            Get.back();
+                            Utils.copyText(cover);
                           },
-                          icon: const Icon(Icons.watch_later_outlined),
+                          icon: const Icon(Icons.copy),
                         ),
-                      if (cover != null && cover.isNotEmpty) ...[
-                        if (PlatformUtils.isMobile)
-                          iconButton(
-                            iconSize: _iconSize,
-                            tooltip: '分享',
-                            onPressed: () {
-                              Get.back();
-                              ImageUtils.onShareImg(cover);
-                            },
-                            icon: const Icon(Icons.share),
-                          )
-                        else
-                          iconButton(
-                            iconSize: 18,
-                            tooltip: '複製連結',
-                            onPressed: () {
-                              Get.back();
-                              Utils.copyText(cover);
-                            },
-                            icon: const Icon(Icons.copy),
-                          ),
-                        iconButton(
-                          iconSize: _iconSize,
-                          tooltip: '儲存封面圖',
-                          onPressed: () async {
-                            bool saveStatus = await ImageUtils.downloadImg([
-                              cover,
-                            ]);
-                            if (saveStatus) {
-                              Get.back();
-                            }
-                          },
-                          icon: const Icon(Icons.download),
-                        ),
-                      ],
                     ],
-                  ),
+                    if (aid != null || bvid != null)
+                      iconButton(
+                        iconSize: _iconSize,
+                        tooltip: '下載影片',
+                        onPressed: () {
+                          Get.back();
+                          VideoExport.startFromCard(
+                            aid: aid is int ? aid : int.tryParse('$aid'),
+                            bvid: bvid,
+                            cid: pv?.cid,
+                            title: title,
+                            cover: cover,
+                          );
+                        },
+                        icon: const Icon(Icons.download),
+                      ),
+                  ],
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
-        );
-      },
-      transitionBuilder: (context, animation, secondaryAnimation, child) =>
-          ScaleTransition(
-            scale: animation,
-            child: child,
-          ),
-    ),
+        ),
+      );
+    },
+    transitionBuilder: (context, animation, secondaryAnimation, child) =>
+        ScaleTransition(
+          scale: animation,
+          child: child,
+        ),
   );
+  Get.key.currentState!.push(route).whenComplete(() {
+    // Only this popup's item: another card may play now.
+    if (hasPreview) {
+      final item = pv.item;
+      if (VideoPreview.popupItem.value == item) {
+        VideoPreview.popupItem.value = null;
+      }
+      VideoPreview.stop(item);
+    }
+  });
 }
 
 class _ImageDecoration extends Decoration {
@@ -154,8 +209,11 @@ class _ImageDecoration extends Decoration {
     required this.color,
     required this.imageHeight,
     required this.borderRadius,
+    this.imageHittable = false,
   });
 
+  /// True when the image area has a preview: its controls take touches.
+  final bool imageHittable;
   final Color color;
   final double imageHeight;
   final BorderRadius borderRadius;
@@ -176,15 +234,17 @@ class _ImageDecoration extends Decoration {
     return other is _ImageDecoration &&
         other.color == color &&
         other.borderRadius == borderRadius &&
-        imageHeight == other.imageHeight;
+        imageHeight == other.imageHeight &&
+        imageHittable == other.imageHittable;
   }
 
   @override
-  int get hashCode => Object.hash(color, borderRadius, imageHeight);
+  int get hashCode =>
+      Object.hash(color, borderRadius, imageHeight, imageHittable);
 
   @override
   bool hitTest(Size size, Offset position, {TextDirection? textDirection}) {
-    return position.dy >= imageHeight;
+    return imageHittable || position.dy >= imageHeight;
   }
 
   @override

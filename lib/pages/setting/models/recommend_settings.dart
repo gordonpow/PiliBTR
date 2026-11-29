@@ -88,6 +88,13 @@ List<SettingsModel> get recommendSettings => [
     setKey: SettingBoxKey.videoCardPreview,
     defaultVal: true,
   ),
+  const SwitchModel(
+    title: '預覽顯示彈幕',
+    subtitle: '影片預覽（卡片與長按彈窗）依播放位置顯示彈幕；預覽上的彈幕按鈕也能切換',
+    leading: Icon(Icons.comment_outlined),
+    setKey: SettingBoxKey.videoPreviewDanmaku,
+    defaultVal: true,
+  ),
   SwitchModel(
     title: '保留首頁推薦重新整理',
     subtitle: '下拉重新整理時保留上次內容',

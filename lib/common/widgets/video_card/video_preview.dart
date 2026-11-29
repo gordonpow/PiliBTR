@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io' show Platform;
 
+import 'package:PiliPlus/common/widgets/video_card/preview_danmaku.dart';
 import 'package:PiliPlus/grpc/dm.dart';
 import 'package:PiliPlus/http/browser_ua.dart';
 import 'package:PiliPlus/http/constants.dart';
@@ -48,8 +49,24 @@ abstract final class VideoPreview {
   static set subtitle(bool value) =>
       GStorage.setting.put(SettingBoxKey.videoPreviewSubtitle, value);
 
+  /// Setting: show danmaku in the preview. The danmaku button on the preview
+  /// changes it.
+  static bool get danmaku => GStorage.setting.get(
+    SettingBoxKey.videoPreviewDanmaku,
+    defaultValue: true,
+  );
+
+  static set danmaku(bool value) =>
+      GStorage.setting.put(SettingBoxKey.videoPreviewDanmaku, value);
+
   /// The item of the card that plays a preview, or null.
   static final active = ValueNotifier<Object?>(null);
+
+  /// The item whose preview plays in the long press popup now, or null.
+  /// [active] stays the card item (the related list uses it to pause the
+  /// main player); the card itself shows no preview then, so only the popup
+  /// holds an [InlineVideoPreview] for the item.
+  static final popupItem = ValueNotifier<Object?>(null);
 
   static void start(Object item) {
     // A new preview starts: the old position is void.
@@ -306,7 +323,11 @@ class InlineVideoPreview extends StatefulWidget {
     this.aid,
     required this.bvid,
     this.cid,
+    this.inPopup = false,
   });
+
+  /// True for the preview in the long press popup.
+  final bool inPopup;
 
   /// The card item (see [VideoPreview.active]).
   final Object item;
@@ -326,6 +347,7 @@ abstract final class PreviewAudio {
 
 class _InlineVideoPreviewState extends State<InlineVideoPreview>
     with WidgetsBindingObserver {
+  bool get _inPopup => widget.inPopup;
   Player? _player;
   VideoController? _video;
   bool _muted = true;
@@ -352,7 +374,8 @@ class _InlineVideoPreviewState extends State<InlineVideoPreview>
     if (!_opened) return false;
     final playlist = _player?.state.playlist;
     if (playlist == null || playlist.medias.isEmpty) return false;
-    return playlist.medias[playlist.index.clamp(0, playlist.medias.length - 1)]
+    return playlist
+            .medias[playlist.index.clamp(0, playlist.medias.length - 1)]
             .uri ==
         _media;
   }
@@ -369,6 +392,12 @@ class _InlineVideoPreviewState extends State<InlineVideoPreview>
   /// CC subtitles: on/off, the cues (seconds), and the current text.
   bool _subtitleOn = VideoPreview.subtitle;
   List<({double from, double to, String text})>? _cues;
+
+  /// Danmaku on/off (see [VideoPreview.danmaku]).
+  bool _danmakuOn = VideoPreview.danmaku;
+
+  /// 彈窗內水平拖動快進：目標位置（拖動中才有值），畫面中央顯示。
+  final _swipeTarget = ValueNotifier<Duration?>(null);
 
   @override
   void initState() {
@@ -391,7 +420,11 @@ class _InlineVideoPreviewState extends State<InlineVideoPreview>
 
   void _stopLater() {
     // Do not change the notifier during a build.
-    scheduleMicrotask(() => VideoPreview.stop(widget.item));
+    scheduleMicrotask(() {
+      // The card hands its preview to the popup: do not stop it.
+      if (VideoPreview.popupItem.value == widget.item && !_inPopup) return;
+      VideoPreview.stop(widget.item);
+    });
   }
 
   @override
@@ -403,6 +436,7 @@ class _InlineVideoPreviewState extends State<InlineVideoPreview>
     }
     _position.dispose();
     _cueText.dispose();
+    _swipeTarget.dispose();
     // The player is shared: stop it only if this card still owns it.
     VideoPreview._release(this);
     // The card went away (for example, it scrolled out of the list).
@@ -567,6 +601,72 @@ class _InlineVideoPreviewState extends State<InlineVideoPreview>
     VideoPreview.subtitle = _subtitleOn;
   }
 
+  void _toggleDanmaku() {
+    setState(() => _danmakuOn = !_danmakuOn);
+    VideoPreview.danmaku = _danmakuOn;
+  }
+
+  /// 拖滿預覽寬度 = 影片長度的 1/3（至少 60 秒，最多整部影片）。
+  int get _swipeSpanMs {
+    final total = _duration.inMilliseconds;
+    return (total ~/ 3).clamp(total < 60000 ? total : 60000, total);
+  }
+
+  void _onSwipeStart(DragStartDetails d) {
+    if (_duration <= Duration.zero || !_isMine) return;
+    _swipeTarget.value = _position.value;
+  }
+
+  void _onSwipeUpdate(DragUpdateDetails d) {
+    final target = _swipeTarget.value;
+    final width = context.size?.width ?? 0;
+    if (target == null || width <= 0) return;
+    final ms = (target.inMilliseconds + _swipeSpanMs * d.delta.dx / width)
+        .round()
+        .clamp(0, _duration.inMilliseconds);
+    _swipeTarget.value = Duration(milliseconds: ms);
+  }
+
+  void _onSwipeEnd() {
+    final target = _swipeTarget.value;
+    _swipeTarget.value = null;
+    if (target == null) return;
+    _position.value = target;
+    _player?.seek(target);
+  }
+
+  static String _fmt(Duration d) {
+    final s = d.inSeconds;
+    String two(int n) => n.toString().padLeft(2, '0');
+    final h = s ~/ 3600;
+    final ms = '${two(s % 3600 ~/ 60)}:${two(s % 60)}';
+    return h > 0 ? '$h:$ms' : ms;
+  }
+
+  Widget _swipeLabel() => ValueListenableBuilder(
+    valueListenable: _swipeTarget,
+    builder: (context, target, _) => target == null
+        ? const SizedBox.shrink()
+        : Center(
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: Colors.black54,
+                borderRadius: BorderRadius.circular(16),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 5,
+                ),
+                child: Text(
+                  '${_fmt(target)} / ${_fmt(_duration)}',
+                  style: const TextStyle(color: Colors.white, fontSize: 14),
+                ),
+              ),
+            ),
+          ),
+  );
+
   void _toggleMute() {
     final player = _player;
     if (player == null) return;
@@ -655,7 +755,7 @@ class _InlineVideoPreviewState extends State<InlineVideoPreview>
   @override
   Widget build(BuildContext context) {
     final video = _video;
-    return Stack(
+    final stack = Stack(
       fit: StackFit.expand,
       children: [
         // The cover (under this widget) shows until the first frame.
@@ -696,6 +796,14 @@ class _InlineVideoPreviewState extends State<InlineVideoPreview>
               ),
             ),
           ),
+        if (video != null && _firstFrame && _danmakuOn && _cid != null)
+          Positioned.fill(
+            child: PreviewDanmaku(
+              cid: _cid!,
+              position: _position,
+              playing: _playing,
+            ),
+          ),
         if (_subtitleOn)
           Positioned(
             left: 8,
@@ -733,6 +841,22 @@ class _InlineVideoPreviewState extends State<InlineVideoPreview>
           ),
         if (video != null && _duration > Duration.zero)
           Positioned(left: 0, right: 0, bottom: 0, child: _progressBar()),
+        if (video != null)
+          Positioned(
+            right: _cues != null ? 78 : 40,
+            top: 2,
+            child: IconButton(
+              tooltip: _danmakuOn ? '關閉彈幕' : '開啟彈幕',
+              iconSize: 18,
+              visualDensity: VisualDensity.compact,
+              color: Colors.white,
+              style: IconButton.styleFrom(backgroundColor: Colors.black45),
+              icon: Icon(
+                _danmakuOn ? Icons.comment : Icons.comments_disabled_outlined,
+              ),
+              onPressed: _toggleDanmaku,
+            ),
+          ),
         if (video != null && _cues != null)
           Positioned(
             right: 40,
@@ -765,7 +889,19 @@ class _InlineVideoPreviewState extends State<InlineVideoPreview>
               onPressed: _toggleMute,
             ),
           ),
+        if (_inPopup) _swipeLabel(),
       ],
+    );
+    // 只有彈窗內可左右滑快進；卡片上的預覽不加水平手勢（會和列表滑動、換卡
+    // 衝突）。只設水平拖動，不攔截點擊與垂直手勢。
+    if (!_inPopup) return stack;
+    return GestureDetector(
+      behavior: HitTestBehavior.translucent,
+      onHorizontalDragStart: _onSwipeStart,
+      onHorizontalDragUpdate: _onSwipeUpdate,
+      onHorizontalDragEnd: (_) => _onSwipeEnd(),
+      onHorizontalDragCancel: () => _swipeTarget.value = null,
+      child: stack,
     );
   }
 }
