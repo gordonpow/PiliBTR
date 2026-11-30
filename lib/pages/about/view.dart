@@ -184,16 +184,9 @@ Commit Hash: ${BuildConfig.commitHash}''',
               trailing: Icon(Icons.arrow_forward, size: 16, color: outline),
             ),
           ListTile(
-            onTap: () =>
-                PageUtils.launchURL('${Constants.sourceCodeUrl}/issues'),
-            leading: const Icon(Icons.feedback_outlined),
-            title: const Text('問題反饋'),
-            trailing: Icon(Icons.arrow_forward, size: 16, color: outline),
-          ),
-          ListTile(
             onTap: () => Get.toNamed('/feedback'),
             leading: const Icon(Icons.mail_outline),
-            title: const Text('回報錯誤／建議'),
+            title: const Text('回報問題與建議'),
             trailing: Icon(Icons.arrow_forward, size: 16, color: outline),
           ),
           ListTile(

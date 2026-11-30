@@ -98,7 +98,7 @@ class _FeedbackPageState extends State<FeedbackPage> {
     final outline = ColorScheme.of(context).outline;
     return Scaffold(
       appBar: AppBar(
-        title: const Text('回報錯誤／建議'),
+        title: const Text('回報問題與建議'),
         actions: [
           IconButton(
             tooltip: '回報紀錄',
