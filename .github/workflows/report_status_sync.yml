@@ -1,0 +1,119 @@
+name: Sync report status
+
+# issue 標題或內文含 App 內回報代碼（例如「回報 F53LEB」「Report: F53LEB」）時，
+# 自動更新 report_status.json：寫入 issue 編號，並依 issue 狀態設定處理狀態。
+#   開啟中 → in_progress；關閉 → resolved；
+#   關閉且有 cannot-reproduce 標籤 → cannot_reproduce。
+# App 的「回報紀錄」依 issue 編號讀取 GitHub 留言給回報者看。
+
+on:
+  issues:
+    types: [opened, edited, closed, reopened, labeled, unlabeled]
+  workflow_dispatch:
+    inputs:
+      issue:
+        description: "要同步的 issue 編號"
+        required: true
+
+permissions:
+  contents: write
+  issues: read
+
+concurrency:
+  group: report-status-sync
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Update report_status.json
+        id: update
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs');
+            const path = 'report_status.json';
+
+            let issue = context.payload.issue;
+            if (!issue) {
+              const number = Number(context.payload.inputs?.issue);
+              if (!number) { core.setFailed('沒有 issue 編號'); return; }
+              issue = (await github.rest.issues.get({
+                ...context.repo, issue_number: number,
+              })).data;
+            }
+            if (issue.pull_request) return;
+
+            // 回報代碼：6 碼，字元集同 App 的 kReportIdChars（不含 I、O、0、1）。
+            const re = /(?:回報(?:編號|代碼|代號)?|[Rr]eport(?:\s*[Ii][Dd])?)\s*[:：#]?\s*([A-HJ-NP-Z2-9]{6})(?![A-Za-z0-9])/g;
+            const text = `${issue.title}\n${issue.body ?? ''}`;
+            // TEST 開頭的是部署測試用編號，不寫入狀態檔。
+            const codes = [...new Set([...text.matchAll(re)].map((m) => m[1]))]
+              .filter((c) => !c.startsWith('TEST'));
+            if (codes.length === 0) {
+              core.info('沒有回報代碼，略過');
+              return;
+            }
+
+            const labels = (issue.labels ?? []).map((l) =>
+              (typeof l === 'string' ? l : l.name).toLowerCase());
+            const status = issue.state === 'closed'
+              ? (labels.includes('cannot-reproduce') ? 'cannot_reproduce' : 'resolved')
+              : 'in_progress';
+
+            // 台灣時間的日期
+            const updated = new Date(Date.now() + 8 * 3600 * 1000)
+              .toISOString().slice(0, 10);
+
+            const root = fs.existsSync(path)
+              ? JSON.parse(fs.readFileSync(path, 'utf8'))
+              : { version: 1, reports: {} };
+            root.reports ??= {};
+
+            let changed = false;
+            for (const code of codes) {
+              const old = root.reports[code] ?? {};
+              const entry = { ...old, status, issue: issue.number };
+              if (!entry.note) entry.note = [...issue.title.trim()].slice(0, 80).join('');
+              const same = old.status === entry.status &&
+                old.issue === entry.issue && old.note === entry.note;
+              if (same) continue;
+              entry.updated = updated;
+              // 欄位順序固定，方便閱讀 diff
+              root.reports[code] = {
+                status: entry.status,
+                note: entry.note,
+                issue: entry.issue,
+                updated: entry.updated,
+                ...Object.fromEntries(Object.entries(entry).filter(
+                  ([k]) => !['status', 'note', 'issue', 'updated'].includes(k))),
+              };
+              changed = true;
+            }
+            if (!changed) {
+              core.info('狀態沒有變化');
+              return;
+            }
+            fs.writeFileSync(path, JSON.stringify(root, null, 2) + '\n');
+            core.setOutput('message',
+              `Chore: 同步回報 ${codes.join('、')} 狀態為 ${status}（#${issue.number}）`);
+
+      - name: Commit
+        if: steps.update.outputs.message != ''
+        env:
+          MESSAGE: ${{ steps.update.outputs.message }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add report_status.json
+          git commit -m "$MESSAGE"
+          for i in 1 2 3; do
+            git pull --rebase origin main && git push origin HEAD:main && exit 0
+            sleep 5
+          done
+          exit 1
