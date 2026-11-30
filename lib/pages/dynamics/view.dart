@@ -291,8 +291,11 @@ class _GroupFilterButtonState extends State<_GroupFilterButton> {
               itemBuilder: (context) {
                 final tags = _controller.followTagsCache ?? [];
                 return [
+                  // value 為 null 時 PopupMenuButton 視為取消、不會呼叫
+                  // onSelected，所以「全部關注」改用 onTap 處理。
                   PopupMenuItem<MemberTagItemModel?>(
                     value: null,
+                    onTap: _controller.selectGroup,
                     child: Text(
                       '全部關注',
                       style: TextStyle(
