@@ -51,6 +51,7 @@ import 'package:PiliPlus/plugin/pl_player/widgets/app_bar_ani.dart';
 import 'package:PiliPlus/plugin/pl_player/widgets/backward_seek.dart';
 import 'package:PiliPlus/plugin/pl_player/widgets/cdn_status_panel.dart';
 import 'package:PiliPlus/plugin/pl_player/widgets/bottom_control.dart';
+import 'package:PiliPlus/plugin/pl_player/widgets/btm_progress_touch.dart';
 import 'package:PiliPlus/plugin/pl_player/widgets/common_btn.dart';
 import 'package:PiliPlus/plugin/pl_player/widgets/forward_seek.dart';
 import 'package:PiliPlus/plugin/pl_player/widgets/mpv_convert_webp.dart';
@@ -1967,25 +1968,8 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
             right: 0,
             child: Obx(
               () {
-                final showControls = plPlayerController.showControls.value;
-                final bool offstage;
-                switch (plPlayerController.progressType) {
-                  case .alwaysShow:
-                    offstage = showControls;
-                  case .alwaysHide:
-                    if (!plPlayerController.isSeeking.value) {
-                      return const SizedBox.shrink();
-                    }
-                    offstage = showControls;
-                  case .onlyShowFullScreen:
-                    offstage =
-                        showControls ||
-                        (!isFullScreen && !plPlayerController.isSeeking.value);
-                  case .onlyHideFullScreen:
-                    offstage =
-                        showControls ||
-                        (isFullScreen && !plPlayerController.isSeeking.value);
-                }
+                final bool? offstage = plPlayerController.btmProgressOffstage(isFullScreen);
+                if (offstage == null) return const SizedBox.shrink();
                 return Offstage(
                   offstage: offstage,
                   child: Stack(
@@ -2046,6 +2030,24 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
                   ),
                 );
               },
+            ),
+          ),
+
+        // 控制列隱藏時，底部細進度條也能直接拖動或點擊（不必先叫出控制列）。
+        // 播放器下方的另一半觸控區在影片頁（video/view.dart）。
+        if (!isLive && PlatformUtils.isMobile)
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: 0,
+            height: 48,
+            child: BtmProgressTouchStrip(
+              controller: plPlayerController,
+              tapHeight: 16,
+              enabled: () =>
+                  plPlayerController.btmProgressOffstage(isFullScreen) ==
+                      false &&
+                  !plPlayerController.controlsLock.value,
             ),
           ),
 

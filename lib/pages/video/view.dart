@@ -54,6 +54,7 @@ import 'package:PiliPlus/plugin/pl_player/models/play_repeat.dart';
 import 'package:PiliPlus/plugin/pl_player/models/play_status.dart';
 import 'package:PiliPlus/plugin/pl_player/utils/fullscreen.dart';
 import 'package:PiliPlus/plugin/pl_player/view/view.dart';
+import 'package:PiliPlus/plugin/pl_player/widgets/btm_progress_touch.dart';
 import 'package:PiliPlus/services/service_locator.dart';
 import 'package:PiliPlus/services/shutdown_timer_service.dart'
     show shutdownTimerService;
@@ -732,21 +733,46 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
             },
             body: MiniScaffold(
               key: videoDetailController.childKey,
-              body: Column(
+              body: Stack(
                 children: [
-                  buildTabBar(onTap: videoDetailController.animToTop),
-                  Expanded(
-                    child: tabBarView(
-                      hitTestBehavior: .translucent,
-                      controller: videoDetailController.tabCtr,
-                      children: [
-                        videoIntro(isHorizontal: false, needCtr: false),
-                        if (videoDetailController.showReply)
-                          videoReplyPanel(isNested: true),
-                        if (_shouldShowSeasonPanel) seasonPanel,
-                      ],
-                    ),
+                  Column(
+                    children: [
+                      buildTabBar(onTap: videoDetailController.animToTop),
+                      Expanded(
+                        child: tabBarView(
+                          hitTestBehavior: .translucent,
+                          controller: videoDetailController.tabCtr,
+                          children: [
+                            videoIntro(isHorizontal: false, needCtr: false),
+                            if (videoDetailController.showReply)
+                              videoReplyPanel(isNested: true),
+                            if (_shouldShowSeasonPanel) seasonPanel,
+                          ],
+                        ),
+                      ),
+                    ],
                   ),
+                  // 細進度條貼在播放器最底部，手指按在進度條上時有一半落在
+                  // 分頁列上，這裡補上播放器下方那一半的觸控區。
+                  if (PlatformUtils.isMobile && isPortrait && !isFullScreen)
+                    Positioned(
+                      left: 0,
+                      right: 0,
+                      top: 0,
+                      height: 16,
+                      child: BtmProgressTouchStrip(
+                        controller: videoDetailController.plPlayerController,
+                        // 點擊只限最上面 12 px，減少誤觸分頁。
+                        tapHeight: 12,
+                        tapAtBottom: false,
+                        enabled: () {
+                          final ctr = videoDetailController.plPlayerController;
+                          return videoDetailController.scrollRatio.value == 0 &&
+                              ctr.btmProgressOffstage(false) == false &&
+                              !ctr.controlsLock.value;
+                        },
+                      ),
+                    ),
                 ],
               ),
             ),

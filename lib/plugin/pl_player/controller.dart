@@ -1675,6 +1675,23 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     });
   }
 
+  /// 控制列隱藏時底部細進度條的狀態：null = 不顯示（也不佔位），
+  /// true = Offstage，false = 顯示中（此時可直接拖動、點擊）。
+  bool? btmProgressOffstage(bool isFullScreen) {
+    final showControls = this.showControls.value;
+    switch (progressType) {
+      case .alwaysShow:
+        return showControls;
+      case .alwaysHide:
+        if (!isSeeking.value) return null;
+        return showControls;
+      case .onlyShowFullScreen:
+        return showControls || (!isFullScreen && !isSeeking.value);
+      case .onlyHideFullScreen:
+        return showControls || (isFullScreen && !isSeeking.value);
+    }
+  }
+
   void onSeekStart(int seekFrom) {
     seekPosition.value = seekFrom;
     isSeeking.value = true;
