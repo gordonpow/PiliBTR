@@ -154,7 +154,9 @@ class _FeedbackPageState extends State<FeedbackPage> {
           ),
           const SizedBox(height: 4),
           Text(
-            '內容會寄給開發者，包含 App 版本與裝置型號。',
+            '內容會寄給開發者，包含 App 版本與裝置型號。'
+            '描述、版本與裝置型號會公開在 GitHub issue（日誌不公開），'
+            '請勿填寫個人資料；開發者的回覆可在「回報紀錄」查看。',
             style: TextStyle(color: outline, fontSize: 13),
           ),
           const SizedBox(height: 24),

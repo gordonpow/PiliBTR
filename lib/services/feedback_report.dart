@@ -274,6 +274,10 @@ abstract final class FeedbackReport {
         'device': device,
         'android': android,
         'report': truncateReportBytes(buffer.toString()),
+        // 回報頁已告知描述會公開：Apps Script 只對有這個旗標的回報開 GitHub
+        // issue（只放編號、類型、版本、裝置與描述；日誌只寄給開發者）。
+        'publicIssue': true,
+        'description': desc,
       });
       final resp = await dio
           .post<String>(
