@@ -19,8 +19,10 @@ permissions:
   contents: write
   issues: read
 
+# 依 issue 分組：同一個 issue 只保留最新事件（狀態以最新為準）；
+# 不同 issue 互不取消，同時寫入的衝突由 Commit 步驟的 rebase 重試處理。
 concurrency:
-  group: report-status-sync
+  group: report-status-sync-${{ github.event.issue.number || inputs.issue }}
   cancel-in-progress: false
 
 jobs:
