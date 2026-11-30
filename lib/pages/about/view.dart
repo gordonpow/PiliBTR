@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:PiliPlus/pages/update/view.dart';
+import 'package:PiliPlus/services/feedback_replies.dart';
 import 'package:PiliPlus/build_config.dart';
 import 'package:PiliPlus/common/assets.dart';
 import 'package:PiliPlus/common/constants.dart';
@@ -197,7 +198,13 @@ Commit Hash: ${BuildConfig.commitHash}''',
           ),
           ListTile(
             onTap: () => Get.toNamed('/feedbackHistory'),
-            leading: const Icon(Icons.history),
+            leading: Obx(
+              () => Badge(
+                isLabelVisible: FeedbackReplies.unreadIssues.isNotEmpty,
+                smallSize: 7,
+                child: const Icon(Icons.history),
+              ),
+            ),
             title: const Text('回報紀錄'),
             trailing: Icon(Icons.arrow_forward, size: 16, color: outline),
           ),

@@ -20,6 +20,7 @@ import 'package:PiliPlus/utils/storage.dart';
 import 'package:PiliPlus/utils/storage_key.dart';
 import 'package:PiliPlus/utils/storage_pref.dart';
 import 'package:PiliPlus/utils/update.dart';
+import 'package:PiliPlus/services/feedback_replies.dart';
 import 'package:collection/collection.dart';
 import 'package:easy_debounce/easy_throttle.dart';
 import 'package:get/get.dart';
@@ -74,6 +75,8 @@ class MainController extends GetxController
     // Silent check at start, then at each interval: a new version only
     // shows red dots.
     Update.startAuto();
+    // 回報對應的 GitHub issue 有新的開發者回覆時，「我的」頁顯示紅點。
+    FeedbackReplies.check();
 
     setNavBarConfig();
 

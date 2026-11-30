@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:PiliPlus/utils/update.dart';
+import 'package:PiliPlus/services/feedback_replies.dart';
 import 'package:PiliPlus/common/style.dart';
 import 'package:PiliPlus/common/widgets/compact_navigation_bar.dart';
 import 'package:PiliPlus/common/widgets/floating_navigation_bar.dart';
@@ -100,6 +101,7 @@ class _MainAppState extends PopScopeState<MainApp>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       Update.startAuto();
+      FeedbackReplies.check();
       _mainController
         ..checkUnreadDynamic()
         ..checkDefaultSearch(true)

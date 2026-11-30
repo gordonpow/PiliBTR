@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io' show Platform;
 
 import 'package:PiliPlus/utils/update.dart';
+import 'package:PiliPlus/services/feedback_replies.dart';
 import 'package:PiliPlus/common/assets.dart';
 import 'package:PiliPlus/common/style.dart';
 import 'package:PiliPlus/common/widgets/flutter/list_tile.dart';
@@ -226,6 +227,22 @@ class _MediaPageState extends CommonPageState<MinePage>
               onPressed: controller.onChangeTheme,
               icon: controller.themeType.value.icon,
             ),
+          ),
+          // 回報有新的開發者回覆時才出現，點了打開回報紀錄。
+          Obx(
+            () => FeedbackReplies.unreadIssues.isEmpty
+                ? const SizedBox.shrink()
+                : IconButton(
+                    iconSize: iconSize,
+                    padding: padding,
+                    style: style,
+                    tooltip: '回報有新回覆',
+                    onPressed: () => Get.toNamed('/feedbackHistory'),
+                    icon: const Badge(
+                      smallSize: 7,
+                      child: Icon(Icons.mark_chat_unread_outlined),
+                    ),
+                  ),
           ),
           IconButton(
             iconSize: iconSize,

@@ -192,7 +192,9 @@ abstract final class SettingBoxKey {
       filterIntro = 'filterIntro',
       feedbackInstallId = 'feedbackInstallId',
       feedbackHistory = 'feedbackHistory',
-      feedbackStatusCache = 'feedbackStatusCache';
+      feedbackStatusCache = 'feedbackStatusCache',
+      feedbackReplyCache = 'feedbackReplyCache',
+      feedbackReplySeen = 'feedbackReplySeen';
 
   static const String superChatType = 'superChatType',
       enableFullScreenSC = 'enableFullScreenSC',

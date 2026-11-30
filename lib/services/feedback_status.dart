@@ -28,7 +28,10 @@ enum FeedbackStatusKind {
 class FeedbackStatus {
   final FeedbackStatusKind kind;
   final String? note;
-  const FeedbackStatus(this.kind, [this.note]);
+
+  /// 對應的 GitHub issue 編號；開發者在 issue 的留言會顯示在回報紀錄。
+  final int? issue;
+  const FeedbackStatus(this.kind, [this.note, this.issue]);
 }
 
 /// 狀態檔網址，可用 --dart-define=REPORT_STATUS_URL=... 覆寫。
@@ -61,7 +64,10 @@ Map<String, FeedbackStatus>? tryDecodeFeedbackStatus(String raw) {
           note = String.fromCharCodes(runes.take(_noteMaxRunes));
         }
       }
-      result[id] = FeedbackStatus(kind, note);
+      final i = value['issue'];
+      final n2 = i is int ? i : (i is String ? int.tryParse(i.trim()) : null);
+      final issue = n2 != null && n2 > 0 ? n2 : null;
+      result[id] = FeedbackStatus(kind, note, issue);
     });
     return result;
   } catch (_) {
