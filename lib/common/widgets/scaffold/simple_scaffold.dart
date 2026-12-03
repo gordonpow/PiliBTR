@@ -70,7 +70,9 @@ class _RenderScaffoldLayout extends RenderBox
         SlottedLayoutMixin {
   RenderBox? get fab => childForSlot(.fab);
   RenderBox? get appBar => childForSlot(.appBar);
-  RenderBox get body => childForSlot(.body)!;
+  // The body render child can be briefly absent (e.g. while it is moved by a
+  // GlobalKey during a page transition); skip it instead of throwing.
+  RenderBox? get body => childForSlot(.body);
 
   @override
   Iterable<ScaffoldType> get slots => ScaffoldType.values;
@@ -101,8 +103,11 @@ class _RenderScaffoldLayout extends RenderBox
       bodyConstraints = constraints;
     }
 
-    final body = this.body..layout(bodyConstraints);
-    setOffset(body, bodyOffset);
+    final body = this.body;
+    if (body != null) {
+      body.layout(bodyConstraints);
+      setOffset(body, bodyOffset);
+    }
 
     final fab = this.fab;
     if (fab != null) {
