@@ -33,9 +33,8 @@
       "updated": "2026-11-30"
     },
     "UAVLTF": {
-      "status": "resolved",
+      "status": "in_progress",
       "note": "緩衝慢：請到設定→網路與加速把 CDN 改「海外」；仍慢請播放時開「CDN 狀態」截圖後再回報",
-      "issue": 132,
       "updated": "2026-12-04"
     }
   }
