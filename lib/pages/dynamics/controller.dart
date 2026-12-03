@@ -28,7 +28,9 @@ class DynamicsController
   final Rx<({int tagid, String name})?> selectedGroup = Rx(null);
   Set<int>? groupMids;
   List<MemberTagItemModel>? followTagsCache;
-  bool _isLoadingGroup = false;
+  // Latest selection wins; a member list still loading for an older pick is
+  // dropped.
+  int _groupReq = 0;
   Future<List<MemberTagItemModel>?>? _queryTagsFuture;
 
   String? _offset;
@@ -180,7 +182,7 @@ class DynamicsController
 
   // Select a follow tag group and filter dynamics
   Future<void> selectGroup([int? tagid, String? name]) async {
-    if (_isLoadingGroup) return;
+    final req = ++_groupReq;
     if (tagid == null || name == null) {
       if (selectedGroup.value == null) return;
       selectedGroup.value = null;
@@ -189,7 +191,6 @@ class DynamicsController
       return;
     }
 
-    _isLoadingGroup = true;
     try {
       SmartDialog.showToast('載入分組中…');
       final Set<int> mids = <int>{};
@@ -203,6 +204,7 @@ class DynamicsController
           pn: page,
           ps: ps,
         );
+        if (req != _groupReq) return;
         if (res case Success(:final response)) {
           final list = response.list ?? const [];
           for (final item in list) {
@@ -222,9 +224,7 @@ class DynamicsController
       groupMids = mids;
       _reloadDynamicTabs();
     } catch (e) {
-      SmartDialog.showToast(e.toString());
-    } finally {
-      _isLoadingGroup = false;
+      if (req == _groupReq) SmartDialog.showToast(e.toString());
     }
   }
 

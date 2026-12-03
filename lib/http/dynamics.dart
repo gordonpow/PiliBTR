@@ -40,6 +40,7 @@ abstract final class DynamicsHttp {
     Set<int>? allowMids,
     DynamicsTabType type = .all,
     int retryCount = 0,
+    bool Function()? isCancelled,
   }) async {
     Map<String, dynamic> data = {
       if (type == .up) 'host_mid': hostMid else 'type': type.name,
@@ -59,7 +60,8 @@ abstract final class DynamicsHttp {
         if (data.loadNext == true) {
           // Group filter: few authors match, so many pages can be empty.
           // Stop after 30 pages; the next scroll goes on from [offset].
-          if (retryCount >= 30) {
+          // Stop early when the caller switched group or reloaded.
+          if (retryCount >= 30 || (isCancelled?.call() ?? false)) {
             return Success(data);
           }
           return await followDynamic(
@@ -69,6 +71,7 @@ abstract final class DynamicsHttp {
             tempBannedList: tempBannedList,
             allowMids: allowMids,
             retryCount: retryCount + 1,
+            isCancelled: isCancelled,
           );
         }
         return Success(data);

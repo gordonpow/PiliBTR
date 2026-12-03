@@ -19,6 +19,9 @@ class DynamicsDataModel {
   int? total;
   bool? loadNext;
 
+  /// Built locally, e.g. a follow-group feed merged from several UP spaces.
+  DynamicsDataModel.merged({this.hasMore, this.items, this.offset});
+
   static String _getMatchText(DynamicItemModel item) {
     final moduleDynamic = item.modules.moduleDynamic;
     final opus = moduleDynamic?.major?.opus;
