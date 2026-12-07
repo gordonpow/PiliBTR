@@ -748,7 +748,23 @@ class _BtrSource {
       ),
       cancelToken: token,
     );
-    res.statusCode = response.statusCode ?? HttpStatus.badGateway;
+    final status = response.statusCode ?? HttpStatus.badGateway;
+    if (status != HttpStatus.ok && status != HttpStatus.partialContent) {
+      // An error page (for example 403 with a few hundred bytes of HTML)
+      // must not reach the player as video data: mpv then reads the page
+      // as the stream ("Seek failed (to ..., size 478)") and the video
+      // freezes while the audio plays on. Send the status only.
+      await response.data?.stream.drain<void>().catchError((_) {});
+      res
+        ..statusCode = status >= 400 ? status : HttpStatus.badGateway
+        ..contentLength = 0;
+      if (response.headers.value('content-range') case final value?) {
+        res.headers.set('content-range', value);
+      }
+      await res.close();
+      return;
+    }
+    res.statusCode = status;
     for (final key in const [
       'content-type',
       'content-length',
