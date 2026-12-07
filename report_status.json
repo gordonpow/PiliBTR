@@ -36,6 +36,12 @@
       "status": "in_progress",
       "note": "緩衝慢：請到設定→網路與加速把 CDN 改「海外」；仍慢請播放時開「CDN 狀態」截圖後再回報",
       "updated": "2026-12-04"
+    },
+    "FB5H7H": {
+      "status": "resolved",
+      "note": "縮小視窗手勢容易和音量調整手勢重疊（回報 FB5H7H）",
+      "issue": 139,
+      "updated": "2026-12-07"
     }
   }
 }
