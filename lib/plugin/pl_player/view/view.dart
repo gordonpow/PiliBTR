@@ -338,6 +338,25 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
       ),
       trackpadScrollCausesScale: false,
     )..canClaimMiniSwipe = () => _canSwipeToMini;
+    _scaleGestureRecognizer.canClaimDownDrag = _isPageAtTop;
+  }
+
+  /// True when the video page's scroll view is at its top (the video header
+  /// is fully open): a drag down cannot scroll the page, so the player
+  /// takes it (mini window, volume, brightness). A portrait video makes the
+  /// header scrollable; without this the page took such drags.
+  bool _isPageAtTop() {
+    if (isFullScreen) return false;
+    // No drag down for the player: leave it to the page.
+    if (!_canSwipeToMini &&
+        !plPlayerController.enableSlideVolumeBrightness &&
+        !plPlayerController.enableSlideFS) {
+      return false;
+    }
+    final ctr = widget.videoDetailController?.scrollCtr;
+    if (ctr == null || ctr.positions.length != 1) return false;
+    final pos = ctr.position;
+    return pos.hasPixels && pos.pixels <= pos.minScrollExtent;
   }
 
   @override
@@ -1094,7 +1113,7 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
       }
       if (canMini &&
           cumulativeDelta.dy > 0 &&
-          dx > dy * _miniMinSlope &&
+          dx >= dy * PlayerScaleGestureRecognizer.miniMinDx &&
           dy > dx * _miniMinSlope) {
         _startMiniSwipe(details, cumulativeDelta);
         return;
@@ -1103,7 +1122,13 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
         if (!plPlayerController.enableSlideSeek) return;
         _onHorizontalDragStart();
         _gestureType = .horizontal;
-      } else if (dy > 3 * dx) {
+      } else if (dy > 3 * dx ||
+          // With the mini window on, a drag down that is too steep for it
+          // is a vertical drag (volume, brightness): no dead angle between
+          // the two, and the volume swipe does not open the mini window.
+          (canMini &&
+              cumulativeDelta.dy > 0 &&
+              dx < dy * PlayerScaleGestureRecognizer.miniMinDx)) {
         if (!plPlayerController.enableSlideVolumeBrightness &&
             !plPlayerController.enableSlideFS) {
           return;
@@ -1263,8 +1288,9 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
   /// Squared finger distance before a downward move is classified.
   static const double _miniDecideDistance2 = 24 * 24;
 
-  /// Diagonal: each of dx and dy is at least this part of the other
-  /// (about 22 to 68 degrees from vertical).
+  /// Diagonal: dy is at least this part of dx (at most about 68 degrees
+  /// from vertical). dx must be at least
+  /// [PlayerScaleGestureRecognizer.miniMinDx] of dy (about 35 degrees).
   static const double _miniMinSlope = 0.4;
 
   /// Diagonal swipe down (bottom left or bottom right): leave the video
@@ -1442,12 +1468,29 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
   StreamSubscription<bool>? _danmakuListener;
 
   static const _kOffsetThreshold = 25.0;
-  bool _isPositionAllowed(Offset offset) {
+  bool _isPositionAllowed(PointerDownEvent event) {
+    final offset = event.localPosition;
     if (offset.dx < _kOffsetThreshold ||
         offset.dy < _kOffsetThreshold ||
         offset.dx > maxWidth - _kOffsetThreshold ||
         offset.dy > maxHeight - _kOffsetThreshold) {
       return false;
+    }
+    // Android gesture navigation: a drag that starts in the system gesture
+    // zone of a screen edge is the system's back or home gesture. The zone
+    // can be wider than the fixed threshold (back gesture sensitivity).
+    final view = View.maybeOf(context);
+    if (view != null) {
+      final dpr = view.devicePixelRatio;
+      final insets = view.systemGestureInsets;
+      final size = view.physicalSize / dpr;
+      final p = event.position;
+      if (p.dx < insets.left / dpr ||
+          p.dx > size.width - insets.right / dpr ||
+          p.dy < insets.top / dpr ||
+          p.dy > size.height - insets.bottom / dpr) {
+        return false;
+      }
     }
     return true;
   }
@@ -1476,7 +1519,7 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
           longPressRecognizer.addPointer(event);
         }
         _scaleGestureRecognizer
-          ..isPosAllowed = _isPositionAllowed(event.localPosition)
+          ..isPosAllowed = _isPositionAllowed(event)
           ..addPointer(event);
       }
     } else if (controlsUnlock) {
