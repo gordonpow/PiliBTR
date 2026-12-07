@@ -171,6 +171,9 @@
 - 影片頁收合列移除「立即／繼續／重新播放」按鈕（點收合列仍會展開播放）（`video/view.dart`）。尚未 commit
 - 拖動預覽：`getVideoShot` 請求丟例外時改為 Error（原本永遠停在 Loading，整部影片沒有預覽），換影片後丟棄舊結果。模擬器 debug 版確認拖動時預覽出現並跟著進度左右移動
 - 動態頁預設單欄：「動態頁啟用瀑布流」預設改為關閉，`migrateBtrDefaultsV2` 對既有使用者一次性關閉（`storage_pref.dart`、`storage_key.dart`、`main.dart`、`style_settings.dart`）。尚未 commit、未實機驗證
+- 手勢修正（v2.2.29 回報）：直式等非 16:9 影片在頁面頂端時，往下拖一律交給播放器（斜滑縮小視窗、音量、亮度不再被頁面捲動吃掉）；斜滑縮小視窗需離垂直至少約 35°，較陡的往下滑歸為音量／亮度（回報 FB5H7H）；從 Android 系統手勢區（返回、主畫面邊緣）開始的拖動不觸發播放器手勢（回報 9VY5VG）（`player_gesture_recognizer.dart`、`pl_player/view/view.dart`，issue #138–#140）`4d491ec58`（v2.2.30）
+- BTR proxy 直連時 CDN 回傳錯誤（例如 403 的 478 bytes 網頁）只回狀態碼、不轉送內容，避免 mpv 把錯誤頁當影片讀取而畫面停住、聲音繼續（回報 MHFDZT，日誌 `Seek failed (to 50089455, size 478)`）（`btr_proxy.dart` `_passthrough`，issue #141）`217927ba6`（v2.2.30）
+- 待處理回報：MM33ET 一直緩衝、SC5Z9X 投放自動刷新、9LC9FL 關注自訂分組
 
 ### 待辦
 
@@ -412,3 +415,5 @@
 | 2026-12-03 | 回報 UAVLTF（v2.2.28、SM-S9380、Android 17）：影片緩衝很慢 | 日誌只有 `Immediate exit requested`（停止播放時的正常訊息）、`Invalid NAL unit size`（seek 後短暫解碼錯誤）與 `simple_scaffold.dart:73` 的 null check 例外，看不出緩衝慢的原因。`report_status.json` 回覆 in_progress，請改海外 CDN 並附 CDN 狀態截圖（`0dffab84b`，已推送）。另修 `SimpleScaffold` 在 body 暫時沒有 render child 時不再 null check 例外。未 commit |
 | 2026-12-03 | 使用者：回報仍無法同步到 GitHub | UAVLTF（12-03）沒有對應 issue。App 已送 `publicIssue: true`，問題在 Apps Script 端（未部署新版、沒有 `GITHUB_TOKEN`、或 token 權限不足）；請使用者看 UAVLTF 信件中「GitHub issue：（未建立：原因）」那行確認 |
 | 2026-12-04 | 使用者：發布 v2.2.29 | 版本號 v2.2.29（2.2.29+30，`a21d4766d`）推到 pilibtr main；新增已關閉 issue #131（特別關注載入／切換分組，`551a76a8f`）、#132（SimpleScaffold null check，`fba7c5848`）；先建草稿、上傳 3 APK＋SHA256SUMS 後公開（Latest，tag 在 `a21d4766d`） |
+| 2026-12-07 | 使用者回報：影片比例不同時無法斜滑縮小視窗；另有 6 份回報（MM33ET、SC5Z9X、9VY5VG、9LC9FL、MHFDZT、FB5H7H），使用者選擇這次先修手勢相關 | 原因：直式影片的標頭比固定高度高，頁面捲動在 18 px 先贏手勢，只有夠斜（>22°）的拖動會被播放器提早搶下；斜滑區（22°–68°）緊鄰音量區（<18°）；邊緣只排除固定 25 px，小於系統返回手勢區；直連路徑把 CDN 錯誤頁當資料轉給 mpv。修正見「已實作、尚未 commit」。analyze 通過；未做獨立審查（低風險，3 檔約 90 行）；未 commit、未實機驗證 |
+| 2026-12-07 | 使用者：發布 | 發布前 Haiku 審查 diff：無錯誤；採用「所有往下手勢關閉時不搶拖動」並修過時註解。`4d491ec58`（手勢）、`217927ba6`（proxy）、版本號 v2.2.30（2.2.30+31，`109929ada`）推到 pilibtr main；新增已關閉 issue #138–#141（#139、#140 由 workflow 把 FB5H7H、9VY5VG 標為 resolved）；MHFDZT 原因未確認，`report_status.json` 標 in_progress；先建草稿、上傳 3 APK＋SHA256SUMS 後公開（Latest）。未實機驗證 |
