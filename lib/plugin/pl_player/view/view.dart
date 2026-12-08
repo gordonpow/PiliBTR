@@ -1167,6 +1167,16 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
             }
             return;
           }
+          // Video page: straight down on the center zone also shrinks the
+          // video to the mini player, unless swipe down is set to enter
+          // fullscreen (reversed fullscreen gesture).
+          if (!isFullScreen &&
+              canMini &&
+              cumulativeDelta.dy > 0 &&
+              !plPlayerController.fullScreenGestureReverse) {
+            _startMiniSwipe(details, cumulativeDelta);
+            if (_gestureType == .mini) return;
+          }
           // 全屏
           _gestureType = .center;
         } else {
