@@ -53,6 +53,12 @@
       "status": "in_progress",
       "note": "v2.2.30 已修正可能原因（CDN 錯誤頁被當影片讀取），更新後若仍卡住請再回報",
       "updated": "2026-12-07"
+    },
+    "SC5Z9X": {
+      "status": "resolved",
+      "note": "投放選單找不到晚開的電視（回報 SC5Z9X）",
+      "issue": 143,
+      "updated": "2026-12-08"
     }
   }
 }
