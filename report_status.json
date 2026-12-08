@@ -59,6 +59,12 @@
       "note": "投放選單找不到晚開的電視（回報 SC5Z9X）",
       "issue": 143,
       "updated": "2026-12-08"
+    },
+    "9LC9FL": {
+      "status": "resolved",
+      "note": "動態頁可直接設定關注分組（回報 9LC9FL）",
+      "issue": 142,
+      "updated": "2026-12-08"
     }
   }
 }
