@@ -942,11 +942,14 @@ abstract final class Pref {
   static bool get enableLongShowControl =>
       _setting.get(SettingBoxKey.enableLongShowControl, defaultValue: false);
 
+  /// 預設 32 MB：原本 4 MB 在 1080P 以上只夠幾秒，跨境 CDN 速度一波動
+  /// 就重新緩衝（回報 MM33ET）。
   static double get bufferSize =>
-      _setting.get(SettingBoxKey.bufferSize, defaultValue: 4.0);
+      _setting.get(SettingBoxKey.bufferSize, defaultValue: 32.0);
 
+  /// 預設 30 秒（原本 16 秒），讓預讀多撐過幾次 CDN 變慢。
   static double get bufferSec =>
-      _setting.get(SettingBoxKey.bufferSec, defaultValue: 16.0);
+      _setting.get(SettingBoxKey.bufferSec, defaultValue: 30.0);
 
   /// 快速起播：縮短 mpv 的格式探測以加快首幀。
   static bool get fastStart =>
