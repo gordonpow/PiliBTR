@@ -137,6 +137,19 @@ class _CastSheetBodyState extends State<_CastSheetBody> {
   StreamSubscription<TvDevice>? _sub;
   bool _discovering = false;
 
+  /// 選單開著時每隔 [_refreshInterval] 自動重新搜尋：電視晚開機或換 IP
+  /// 也會出現，關掉的電視會消失（回報 SC5Z9X）。
+  Timer? _refreshTimer;
+  static const _refreshInterval = Duration(seconds: 5);
+
+  /// 手動輸入 IP 加入、這一輪還沒搜尋到的電視：不因搜尋不到而移除
+  /// （可能在別的網段）。
+  final Set<String> _manualIds = {};
+
+  /// 連續沒搜尋到的輪數：探測逾時很短，偶爾漏掉一輪不移除，連續兩輪
+  /// 沒找到才移除，避免電視在選單上閃一下消失又出現。
+  final Map<String, int> _missed = {};
+
   @override
   void initState() {
     super.initState();
@@ -145,17 +158,20 @@ class _CastSheetBodyState extends State<_CastSheetBody> {
 
   @override
   void dispose() {
+    _refreshTimer?.cancel();
     _sub?.cancel();
     super.dispose();
   }
 
   void _discover() {
+    _refreshTimer?.cancel();
     _sub?.cancel();
-    _tvs.clear();
+    final seen = <String>{};
     setState(() => _discovering = true);
     _sub = TvCast.discover().listen(
       (tv) {
         if (!mounted) return;
+        seen.add(tv.id);
         setState(() {
           final i = _tvs.indexWhere((e) => e.id == tv.id);
           if (i >= 0) {
@@ -166,12 +182,34 @@ class _CastSheetBodyState extends State<_CastSheetBody> {
         });
       },
       onDone: () {
-        if (mounted) setState(() => _discovering = false);
+        if (!mounted) return;
+        setState(() {
+          _discovering = false;
+          // 連續兩輪沒找到的電視（已關機或離開網路）移除。
+          for (final e in _tvs) {
+            if (seen.contains(e.id)) {
+              _missed.remove(e.id);
+            } else {
+              _missed[e.id] = (_missed[e.id] ?? 0) + 1;
+            }
+          }
+          _tvs.removeWhere(
+            (e) => (_missed[e.id] ?? 0) >= 2 && !_manualIds.contains(e.id),
+          );
+        });
+        _refreshTimer = Timer(_refreshInterval, () {
+          if (mounted) _discover();
+        });
       },
     );
   }
 
   Future<void> _scan() async {
+    // 掃描頁開著時不在背景搜尋。
+    _refreshTimer?.cancel();
+    _sub?.cancel();
+    _sub = null;
+    if (_discovering) setState(() => _discovering = false);
     await Get.toNamed('/scan');
     if (mounted) _discover();
   }
@@ -231,6 +269,7 @@ class _CastSheetBodyState extends State<_CastSheetBody> {
     if (!mounted) return;
     setState(() {
       final t = saved ?? tv;
+      _manualIds.add(t.id);
       final i = _tvs.indexWhere((e) => e.id == t.id);
       if (i >= 0) {
         _tvs[i] = t;
