@@ -277,6 +277,11 @@ abstract final class Pref {
     defaultValue: 0,
   );
 
+  /// 預熱程度（畫面上的卡片）：0 只取播放網址、1 夠用（約 1 秒，預設）、
+  /// 2 完整（約 3 秒）。
+  static int get visibleWarmLevel =>
+      _setting.get(SettingBoxKey.visibleWarmLevel, defaultValue: 1);
+
   /// 預載入畫面上的影片：0 關閉、1 僅 Wi-Fi、2 一律（預設）。
   static int get visiblePreloadMode =>
       _setting.get(SettingBoxKey.visiblePreloadMode, defaultValue: 2);
@@ -309,7 +314,11 @@ abstract final class Pref {
     if (codecs is List) {
       return codecs.map((i) => VideoDecodeFormatType.values.byName(i)).toList();
     }
-    return preferCodecs;
+    // 沒設定行動網路格式：使用者自訂過全域格式就照全域；否則優先 HEVC
+    // （同畫質流量約少 3–4 成，手機普遍有硬體解碼）。不放 AV1：沒有硬體
+    // 解碼的手機會改用軟體解碼，更耗電。
+    if (_setting.get(SettingBoxKey.preferCodecs) is List) return preferCodecs;
+    return const <VideoDecodeFormatType>[.HEVC, .AVC];
   }
 
   static String get hardwareDecoding => _setting.get(

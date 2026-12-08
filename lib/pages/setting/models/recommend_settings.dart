@@ -33,6 +33,29 @@ Future<void> _showVisiblePreloadDialog(
   }
 }
 
+const _warmLevelLabels = ['只取播放網址', '夠用（約 1 秒）', '完整（約 3 秒）'];
+
+Future<void> _showWarmLevelDialog(
+  BuildContext context,
+  VoidCallback setState,
+) async {
+  final res = await showDialog<int>(
+    context: context,
+    builder: (context) => SelectDialog<int>(
+      title: '預熱程度',
+      value: Pref.visibleWarmLevel,
+      values: [
+        for (var i = 0; i < _warmLevelLabels.length; i++)
+          (i, _warmLevelLabels[i]),
+      ],
+    ),
+  );
+  if (res != null) {
+    await GStorage.setting.put(SettingBoxKey.visibleWarmLevel, res);
+    setState();
+  }
+}
+
 const _preloadConcurrencyValues = [0, 2, 4, 6, 8];
 
 String _preloadConcurrencyLabel(int v) => v == 0 ? '不限制' : '$v';
@@ -65,6 +88,13 @@ List<SettingsModel> get recommendSettings => [
     getSubtitle: () =>
         '當前：${_visiblePreloadLabels[Pref.visiblePreloadMode.clamp(0, 2)]}（停止捲動後預先準備畫面上所有影片，會多用流量）',
     onTap: _showVisiblePreloadDialog,
+  ),
+  NormalModel(
+    title: '預熱程度',
+    leading: const Icon(Icons.tune_outlined),
+    getSubtitle: () =>
+        '當前：${_warmLevelLabels[Pref.visibleWarmLevel.clamp(0, 2)]}（預先下載畫面上影片的開頭；越多起播越快、越耗流量。只取播放網址最省，完整最快）',
+    onTap: _showWarmLevelDialog,
   ),
   NormalModel(
     title: '同時預載影片數',

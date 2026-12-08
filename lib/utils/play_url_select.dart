@@ -89,6 +89,7 @@ Future<void> warmStreams(
   PlayUrlModel data, {
   required int qn,
   String? owner,
+  int seconds = _warmSeconds,
 }) async {
   if (!BtrConfig.playback) return;
   final params = await defaultSelectParams();
@@ -103,13 +104,21 @@ Future<void> warmStreams(
     BtrProxy.warm(
       selected.videoUrl,
       owner: owner,
-      bytes: warmBytes(selected.video.bandWidth, video: true),
+      bytes: warmBytes(
+        selected.video.bandWidth,
+        video: true,
+        seconds: seconds,
+      ),
     ),
     if (selected.audioUrl.isNotEmpty)
       BtrProxy.warm(
         selected.audioUrl,
         owner: owner,
-        bytes: warmBytes(selected.audio?.bandWidth, video: false),
+        bytes: warmBytes(
+          selected.audio?.bandWidth,
+          video: false,
+          seconds: seconds,
+        ),
       ),
   ]);
 }
@@ -120,12 +129,21 @@ Future<void> warmStreams(
 /// player still asked the CDN for more before the first frame.
 const _warmSeconds = 3;
 
-int warmBytes(int? bandWidth, {required bool video}) {
-  final min = video ? 512 * 1024 : 128 * 1024;
-  final max = video ? 2 * 1024 * 1024 : 512 * 1024;
-  if (bandWidth == null || bandWidth <= 0) return video ? 1024 * 1024 : 512 * 1024;
+/// [seconds] below [_warmSeconds] (the 「夠用」 warm level) scales the limits
+/// down: the first frame still comes from memory, and the player gets the
+/// rest from the CDN while it plays the warm part.
+int warmBytes(
+  int? bandWidth, {
+  required bool video,
+  int seconds = _warmSeconds,
+}) {
+  final min = (video ? 512 * 1024 : 128 * 1024) * seconds ~/ _warmSeconds;
+  final max = (video ? 2 * 1024 * 1024 : 512 * 1024) * seconds ~/ _warmSeconds;
+  if (bandWidth == null || bandWidth <= 0) {
+    return (video ? 1024 * 1024 : 512 * 1024) * seconds ~/ _warmSeconds;
+  }
   // Init segment and index come first: add 64 KB for them.
-  return (bandWidth ~/ 8 * _warmSeconds + 64 * 1024).clamp(min, max);
+  return (bandWidth ~/ 8 * seconds + 64 * 1024).clamp(min, max);
 }
 
 /// True when every stream [warmStreams] would warm already has warm bytes (or

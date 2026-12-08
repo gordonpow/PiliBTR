@@ -6,6 +6,7 @@ abstract final class SettingBoxKey {
       defaultVideoQaCellular = 'defaultVideoQaCellular',
       visiblePreloadMode = 'visiblePreloadMode',
       visiblePreloadConcurrency = 'visiblePreloadConcurrency',
+      visibleWarmLevel = 'visibleWarmLevel',
       defaultAudioQa = 'defaultAudioQa',
       defaultAudioQaCellular = 'defaultAudioQaCellular',
       autoPlayEnable = 'autoPlayEnable',

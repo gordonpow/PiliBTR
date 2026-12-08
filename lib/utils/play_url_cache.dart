@@ -209,6 +209,7 @@ abstract final class PlayUrlCache {
       final mode = Pref.visiblePreloadMode;
       warmOn =
           BtrConfig.playback &&
+          Pref.visibleWarmLevel > 0 &&
           (mode == 2 || (mode == 1 && await ConnectivityUtils.isWiFi));
     } catch (_) {
       return;
@@ -386,6 +387,8 @@ abstract final class PlayUrlCache {
           res.response,
           qn: params.qn,
           owner: key,
+          // 預熱程度：夠用約 1 秒，完整約 3 秒。
+          seconds: Pref.visibleWarmLevel >= 2 ? 3 : 1,
         ).timeout(_warmTimeout, onTimeout: () {});
       }
     } catch (e) {
