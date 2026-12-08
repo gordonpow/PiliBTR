@@ -6,6 +6,7 @@ import 'package:PiliPlus/models/dynamics/up.dart';
 import 'package:PiliPlus/models/member/tags.dart';
 import 'package:PiliPlus/pages/common/common_page.dart';
 import 'package:PiliPlus/pages/dynamics/controller.dart';
+import 'package:PiliPlus/pages/dynamics/widgets/group_manage.dart';
 import 'package:PiliPlus/pages/dynamics/widgets/up_panel.dart';
 import 'package:PiliPlus/pages/dynamics_create/view.dart';
 import 'package:PiliPlus/pages/dynamics_tab/view.dart';
@@ -261,6 +262,25 @@ class _GroupFilterButtonState extends State<_GroupFilterButton> {
     _popupKey.currentState?.showButtonMenu();
   }
 
+  /// 開分組管理面板；有變動時重新讀分組，目前選的分組也重新載入成員
+  /// （可能剛加入或移除了人）。
+  Future<void> _manageGroups() async {
+    final changed = await GroupManage.show(context);
+    if (!mounted || !changed) return;
+    _controller.followTagsCache = null;
+    final tags = await _controller.queryFollowTags();
+    if (!mounted) return;
+    final selected = _controller.selectedGroup.value;
+    if (selected == null) return;
+    final tag = tags?.where((e) => e.tagid == selected.tagid).firstOrNull;
+    if (tag != null) {
+      _controller.selectGroup(tag.tagid, tag.name);
+    } else if (tags != null) {
+      // 選中的分組被刪除了：回到全部關注。
+      _controller.selectGroup();
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return InkWell(
@@ -317,6 +337,26 @@ class _GroupFilterButtonState extends State<_GroupFilterButton> {
                               : null,
                         ),
                       ),
+                    ),
+                  ),
+                  const PopupMenuDivider(),
+                  // 自訂分組：新建、改名、刪除，加入或移出成員
+                  // （回報 9LC9FL）。value 為 null，用 onTap 處理。
+                  PopupMenuItem<MemberTagItemModel?>(
+                    value: null,
+                    // 等選單關閉後再開新頁，避免選單的 pop 關掉新頁。
+                    onTap: () => Future.microtask(_manageGroups),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.edit_outlined,
+                          size: 18,
+                          color: widget.colorScheme.outline,
+                        ),
+                        const SizedBox(width: 8),
+                        const Text('管理分組…'),
+                      ],
                     ),
                   ),
                 ];

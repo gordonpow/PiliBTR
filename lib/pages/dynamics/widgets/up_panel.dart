@@ -9,6 +9,7 @@ import 'package:PiliPlus/utils/extension/num_ext.dart';
 import 'package:PiliPlus/utils/feed_back.dart';
 import 'package:PiliPlus/utils/page_utils.dart';
 import 'package:PiliPlus/utils/platform_utils.dart';
+import 'package:PiliPlus/utils/request_utils.dart';
 import 'package:get/get.dart';
 import 'package:PiliPlus/common/widgets/zh_material.dart';
 
@@ -142,6 +143,49 @@ class _UpPanelState extends State<UpPanel> {
     final isAll = item.mid == -1;
     void toMemberPage() => Get.toNamed('/member?mid=${item.mid}');
 
+    // 長按：進入空間或設定分組（回報 9LC9FL）。
+    void showUpMenu() {
+      feedBack();
+      showModalBottomSheet<void>(
+        context: context,
+        useSafeArea: true,
+        builder: (sheetContext) => SafeArea(
+          child: Column(
+            mainAxisSize: .min,
+            children: [
+              ListTile(
+                dense: true,
+                title: Text(
+                  item.uname ?? '',
+                  style: theme.textTheme.titleSmall,
+                ),
+              ),
+              ListTile(
+                leading: const Icon(Icons.person_outline),
+                title: const Text('進入空間'),
+                onTap: () {
+                  Navigator.of(sheetContext).pop();
+                  toMemberPage();
+                },
+              ),
+              ListTile(
+                leading: const Icon(Icons.group_outlined),
+                title: const Text('設定分組'),
+                onTap: () async {
+                  Navigator.of(sheetContext).pop();
+                  final result = await RequestUtils.setUserGroups(
+                    context,
+                    item.mid,
+                  );
+                  if (result != null) DynamicsController.onUserGroupsChanged();
+                },
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
     Widget avatar;
     if (isAll) {
       avatar = DecoratedBox(
@@ -215,8 +259,8 @@ class _UpPanelState extends State<UpPanel> {
           }
         },
         // onDoubleTap: isLive ? () => _onSelect(data) : null,
-        onLongPress: !isAll ? toMemberPage : null,
-        onSecondaryTap: !isAll && !PlatformUtils.isMobile ? toMemberPage : null,
+        onLongPress: !isAll ? showUpMenu : null,
+        onSecondaryTap: !isAll && !PlatformUtils.isMobile ? showUpMenu : null,
         child: Opacity(
           opacity: isCurrent ? 1 : 0.6,
           child: Column(

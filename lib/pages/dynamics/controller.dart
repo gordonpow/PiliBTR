@@ -156,6 +156,16 @@ class DynamicsController
     onReload();
   }
 
+  /// 某位 UP 主的分組被改了（動態卡片選單、頭像長按）：分組人數重讀，
+  /// 正在篩選某個分組時重新載入它的成員。
+  static void onUserGroupsChanged() {
+    if (!Get.isRegistered<DynamicsController>()) return;
+    final ctr = Get.find<DynamicsController>()..followTagsCache = null;
+    if (ctr.selectedGroup.value case final group?) {
+      ctr.selectGroup(group.tagid, group.name);
+    }
+  }
+
   // Fetch follow tag groups and cache them
   Future<List<MemberTagItemModel>?> queryFollowTags() {
     if (followTagsCache != null) {

@@ -589,6 +589,25 @@ class AuthorPanel extends StatelessWidget {
                     ),
                   ),
               ],
+              // 把這則動態的 UP 主加入或移出分組（回報 9LC9FL）。
+              if (Accounts.main.isLogin &&
+                  moduleAuthor.mid != null &&
+                  moduleAuthor.mid != Accounts.main.mid)
+                ListTile(
+                  onTap: () async {
+                    Get.back();
+                    final result = await RequestUtils.setUserGroups(
+                      context,
+                      moduleAuthor.mid!,
+                    );
+                    if (result != null) {
+                      DynamicsController.onUserGroupsChanged();
+                    }
+                  },
+                  minLeadingWidth: 0,
+                  leading: const Icon(Icons.group_outlined, size: 19),
+                  title: Text('設定分組', style: theme.textTheme.titleSmall),
+                ),
               if (!Accounts.main.isLogin)
                 ListTile(
                   title: Text(

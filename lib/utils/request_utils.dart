@@ -32,6 +32,7 @@ import 'package:PiliPlus/utils/extension/size_ext.dart';
 import 'package:PiliPlus/utils/extension/string_ext.dart';
 import 'package:PiliPlus/utils/extension/theme_ext.dart';
 import 'package:PiliPlus/utils/feed_back.dart';
+import 'package:PiliPlus/utils/parse_int.dart';
 import 'package:PiliPlus/utils/platform_utils.dart';
 import 'package:PiliPlus/utils/storage.dart';
 import 'package:PiliPlus/utils/storage_key.dart';
@@ -131,6 +132,78 @@ abstract final class RequestUtils {
     }
   }
 
+  /// 「設定分組」面板：勾選 [mid] 所在的分組，儲存後回傳新的分組 id
+  /// （取消時回傳 null）。[tags] 是目前所在的分組。
+  static Future<Set<int>?> showGroupPanel(
+    BuildContext context, {
+    required int mid,
+    List<int>? tags,
+  }) {
+    return showModalBottomSheet<Set<int>>(
+      context: context,
+      useSafeArea: true,
+      isScrollControlled: true,
+      constraints: BoxConstraints(
+        maxWidth: min(640, context.mediaQueryShortestSide),
+      ),
+      builder: (BuildContext context) {
+        final maxChildSize =
+            PlatformUtils.isMobile && !context.mediaQuerySize.isPortrait
+            ? 1.0
+            : 0.7;
+        return DraggableScrollableSheet(
+          minChildSize: 0,
+          maxChildSize: 1,
+          snap: true,
+          expand: false,
+          snapSizes: [maxChildSize],
+          initialChildSize: maxChildSize,
+          builder: (context, scrollController) {
+            return GroupPanel(
+              mid: mid,
+              tags: tags,
+              scrollController: scrollController,
+            );
+          },
+        );
+      },
+    );
+  }
+
+  /// 對 [mid]（目前帳號已關注的 UP 主）開「設定分組」：先讀目前所在的
+  /// 分組。沒有關注時提示。用在動態卡片選單、動態頁頭像長按、分組管理。
+  /// 儲存後回傳新的分組 id，其他情況回傳 null。
+  static Future<Set<int>?> setUserGroups(
+    BuildContext context,
+    int mid,
+  ) async {
+    if (!Accounts.main.isLogin) {
+      SmartDialog.showToast('請先登入');
+      return null;
+    }
+    SmartDialog.showLoading();
+    LoadingState<RelationData> res;
+    try {
+      res = await UserHttp.userRelation(mid);
+    } catch (e) {
+      res = Error(e.toString());
+    } finally {
+      await SmartDialog.dismiss();
+    }
+    if (res case Success(:final response)) {
+      // attribute：2 已關注、6 互相關注
+      final attr = response.attribute;
+      if (attr != 2 && attr != 6) {
+        SmartDialog.showToast('尚未關注這位 UP 主，關注後才能設定分組');
+        return null;
+      }
+      if (!context.mounted) return null;
+      return showGroupPanel(context, mid: mid, tags: response.tag);
+    }
+    res.toast();
+    return null;
+  }
+
   static Future<void> actionRelationMod({
     required BuildContext context,
     required dynamic mid,
@@ -193,35 +266,10 @@ abstract final class RequestUtils {
               DialogOption(
                 onPressed: () async {
                   Get.back();
-                  final result = await showModalBottomSheet<Set<int>>(
-                    context: context,
-                    useSafeArea: true,
-                    isScrollControlled: true,
-                    constraints: BoxConstraints(
-                      maxWidth: min(640, context.mediaQueryShortestSide),
-                    ),
-                    builder: (BuildContext context) {
-                      final maxChildSize =
-                          PlatformUtils.isMobile &&
-                              !context.mediaQuerySize.isPortrait
-                          ? 1.0
-                          : 0.7;
-                      return DraggableScrollableSheet(
-                        minChildSize: 0,
-                        maxChildSize: 1,
-                        snap: true,
-                        expand: false,
-                        snapSizes: [maxChildSize],
-                        initialChildSize: maxChildSize,
-                        builder: (context, scrollController) {
-                          return GroupPanel(
-                            mid: mid,
-                            tags: followStatus!.tag,
-                            scrollController: scrollController,
-                          );
-                        },
-                      );
-                    },
+                  final result = await showGroupPanel(
+                    context,
+                    mid: safeToInt(mid)!,
+                    tags: followStatus!.tag,
                   );
                   if (result != null) {
                     followStatus!.tag = result.toList();
