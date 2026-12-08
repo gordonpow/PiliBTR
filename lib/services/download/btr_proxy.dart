@@ -15,7 +15,7 @@ import 'dart:typed_data';
 
 import 'package:PiliPlus/http/init.dart';
 import 'package:PiliPlus/services/download/btr_cdn.dart'
-    show BtrHostStats, BtrNode, BtrNodePool, btrDio, btrProbeDio;
+    show BtrHostStats, BtrNode, BtrNodePool, BtrTraffic, btrDio, btrProbeDio;
 import 'package:PiliPlus/services/download/btr_config.dart';
 import 'package:PiliPlus/services/open_timing.dart';
 import 'package:PiliPlus/utils/extension/string_ext.dart';
@@ -362,8 +362,15 @@ class _BtrSource {
   final String url;
   final BtrNodePool pool;
 
-  /// Bytes written to the player's responses.
-  int served = 0;
+  /// Bytes written to the player's responses. Also counted in
+  /// [BtrTraffic.served].
+  int get served => _served;
+  set served(int value) {
+    BtrTraffic.served += value - _served;
+    _served = value;
+  }
+
+  int _served = 0;
 
   /// Player requests this source is serving now.
   int serving = 0;
@@ -467,6 +474,7 @@ class _BtrSource {
           buffer.setRange(w.received, w.received + n, data);
           w.received += n;
           got += n;
+          BtrTraffic.warm += n;
           w.notify();
           if (w.received >= len) break;
         }
@@ -783,6 +791,7 @@ class _BtrSource {
     await res.addStream(
       response.data!.stream.map((c) {
         served += c.length;
+        BtrTraffic.downloaded += c.length;
         return c;
       }),
     );
@@ -811,6 +820,7 @@ class _BtrSource {
     await res.addStream(
       response.data!.stream.map((c) {
         served += c.length;
+        BtrTraffic.downloaded += c.length;
         onWrite?.call();
         return c;
       }),
@@ -1109,6 +1119,7 @@ class _Pump {
             break;
           }
           source.served += slice.length;
+          BtrTraffic.warmUsed += slice.length;
           _position += slice.length;
           hit += slice.length;
         } else if (w.done || _position >= w.target) {

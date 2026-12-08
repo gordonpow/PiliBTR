@@ -1,5 +1,7 @@
 import 'dart:async';
+import 'dart:math' as math;
 
+import 'package:PiliPlus/services/download/btr_cdn.dart';
 import 'package:PiliPlus/services/download/btr_config.dart';
 import 'package:PiliPlus/services/download/btr_proxy.dart';
 import 'package:PiliPlus/services/open_timing.dart';
@@ -76,6 +78,11 @@ class _CdnStatusPanelState extends State<CdnStatusPanel> {
     _downloading = !anyBtr || downloading;
   }
 
+  static String _bytes(int b) {
+    if (b >= 1 << 30) return '${(b / (1 << 30)).toStringAsFixed(2)} GB';
+    return '${(b / (1 << 20)).toStringAsFixed(1)} MB';
+  }
+
   static String _shortHost(String host) => host.replaceFirst(
     RegExp(r'\.(bilivideo\.(com|cn|net)|akamaized\.net)$'),
     '',
@@ -142,6 +149,17 @@ class _CdnStatusPanelState extends State<CdnStatusPanel> {
                   Text('開啟耗時：${last.summary()}'),
                 if (OpenTiming.averageMs case final avg?)
                   Text('平均首幀：$avg ms（最近 ${OpenTiming.recent.length} 次）'),
+                // 本次啟動以來的 BTR 流量（不含離線下載）：下載減去交給播放器的
+                // 量，是重複下載（hedge）、取消的片段與沒用到的預熱。
+                Text(
+                  '本次流量：下載 ${_bytes(BtrTraffic.downloaded)}、'
+                  '給播放器 ${_bytes(BtrTraffic.served)}',
+                ),
+                Text(
+                  '未使用 ${_bytes(math.max(0, BtrTraffic.downloaded - BtrTraffic.served))}、'
+                  '預熱 ${_bytes(BtrTraffic.warm)}'
+                  '（用到 ${_bytes(BtrTraffic.warmUsed)}）',
+                ),
                 if (video != null) ..._section('影片', video),
                 if (audio != null) ..._section('音訊', audio),
               ],

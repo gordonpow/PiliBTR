@@ -146,13 +146,34 @@ class BtrNode {
   BtrNode(this.url);
 }
 
+/// BTR traffic since the app started, for the CDN status panel. It shows
+/// how much of the mobile data the player really used.
+abstract final class BtrTraffic {
+  /// Bytes received from the CDN (pieces, hedge copies, warm-ups and direct
+  /// fallbacks), also when the request was cancelled later.
+  static int downloaded = 0;
+
+  /// Bytes written to the player.
+  static int served = 0;
+
+  /// Bytes downloaded by warm-ups (part of [downloaded]).
+  static int warm = 0;
+
+  /// Warm bytes that the player read (part of [served]).
+  static int warmUsed = 0;
+}
+
 /// CDN nodes for one media file, with the BTR rules:
 /// - a node that returns 0 bytes [strikeLimit] times in a row is banned for
 ///   this file; when every node is banned, all nodes are used again;
 /// - requests go to nodes by measured speed and current load; a node slower
 ///   than 1/12 of the fastest one is skipped.
 class BtrNodePool {
-  BtrNodePool(String url) : nodes = _build(url);
+  BtrNodePool(String url, {this.playback = true}) : nodes = _build(url);
+
+  /// False for offline downloads: their bytes are not counted in
+  /// [BtrTraffic].
+  final bool playback;
 
   /// Fixed number of hosts a probe tries at the same time.
   static const int probeCount = 3;
@@ -305,7 +326,10 @@ class BtrNodePool {
     bool slow = false,
   }) {
     if (node.inflight > 0) node.inflight--;
-    if (bytes > 0) node.bytes += bytes;
+    if (bytes > 0) {
+      node.bytes += bytes;
+      if (playback) BtrTraffic.downloaded += bytes;
+    }
     if (bytes >= 64 * 1024 && elapsed != null) {
       final sample = bytes / (elapsed.inMilliseconds + 1);
       node.speed = node.speed == 0 ? sample : node.speed * 0.7 + sample * 0.3;

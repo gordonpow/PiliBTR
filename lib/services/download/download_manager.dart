@@ -161,7 +161,7 @@ class DownloadManager {
   bool get _stopped => _cancelToken.isCancelled || _fatalError != null;
 
   Future<void> _startMulti() async {
-    _pool = BtrNodePool(url.http2https);
+    _pool = BtrNodePool(url.http2https, playback: false);
 
     // 1. Total size, and check range support.
     int? total;
