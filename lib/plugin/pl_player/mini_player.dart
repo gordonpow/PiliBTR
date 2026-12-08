@@ -14,6 +14,7 @@ import 'package:PiliPlus/utils/page_utils.dart';
 import 'package:PiliPlus/utils/storage.dart';
 import 'package:PiliPlus/utils/storage_key.dart';
 import 'package:flutter/foundation.dart' show kDebugMode, debugPrint;
+import 'package:flutter/services.dart' show HapticFeedback;
 import 'package:PiliPlus/common/widgets/zh_flutter_material.dart';
 import 'package:get/get.dart';
 import 'package:media_kit_video/media_kit_video.dart';
@@ -361,6 +362,35 @@ class _MiniPlayerViewState extends State<_MiniPlayerView>
   bool _pinched = false;
   double? _pinchWidth;
 
+  /// Drag to close: while the window is dragged with one finger (more than
+  /// [_closeShowDistance], finger in the lower part of the screen), a close
+  /// target shows at the bottom center. Lifting the finger on it closes the
+  /// window.
+  Offset? _dragStart;
+  bool _closeShown = false;
+  bool _overClose = false;
+
+  /// The finger lifted on the close target: the window shrinks into it,
+  /// then closes.
+  bool _closing = false;
+
+  /// Until this time the window moves with an animation (it just went onto
+  /// or off the close target); after it, the window follows the finger.
+  DateTime _magnetUntil = DateTime(0);
+  static const _magnetDuration = Duration(milliseconds: 200);
+  static const double _closeShowDistance = 32;
+  static const double _closeHitRadius = 64;
+  static const double _closeSize = 60;
+
+  /// Diagonal of the window while it sits on the close target: inside the
+  /// grown target (60 × 1.25), so it looks pulled into it.
+  static const double _magnetDiagonal = 66;
+
+  Offset _closeCenter(MediaQueryData media) => Offset(
+    media.size.width / 2,
+    media.size.height - media.padding.bottom - _bottomGap - 72,
+  );
+
   /// True if this window paused the player when the app went to background.
   bool _pausedByLifecycle = false;
 
@@ -605,6 +635,9 @@ class _MiniPlayerViewState extends State<_MiniPlayerView>
     _pinched = false;
     _pinchWidth = null;
     _startWidth = _rect!.width;
+    _dragStart = details.focalPoint;
+    _closeShown = false;
+    _overClose = false;
     _anim.stop();
     if (_opening) {
       _opening = false;
@@ -615,10 +648,31 @@ class _MiniPlayerViewState extends State<_MiniPlayerView>
   void _onScaleUpdate(ScaleUpdateDetails details) {
     final rect = _rect!;
     if (details.pointerCount < 2) {
-      setState(() => _rect = rect.shift(details.focalPointDelta));
+      final media = MediaQuery.of(context);
+      final finger = details.focalPoint;
+      final start = _dragStart ?? finger;
+      final show =
+          !_pinched &&
+          (finger - start).distance > _closeShowDistance &&
+          finger.dy > media.size.height * 0.45;
+      final over =
+          show && (finger - _closeCenter(media)).distance < _closeHitRadius;
+      if (over != _overClose) {
+        _magnetUntil = DateTime.now().add(_magnetDuration);
+        // Not [feedBack]: that one follows the haptic setting (off by
+        // default), and this cue tells the window will close.
+        if (over) HapticFeedback.mediumImpact();
+      }
+      setState(() {
+        _rect = rect.shift(details.focalPointDelta);
+        _closeShown = show;
+        _overClose = over;
+      });
       return;
     }
     _pinched = true;
+    _closeShown = false;
+    _overClose = false;
     final media = MediaQuery.of(context);
     final size = _sizeForWidth(media, _startWidth * details.scale);
     _pinchWidth = size.width;
@@ -635,6 +689,17 @@ class _MiniPlayerViewState extends State<_MiniPlayerView>
 
   void _onScaleEnd(ScaleEndDetails details) {
     _dragging = false;
+    _dragStart = null;
+    if (_overClose) {
+      // Shrink into the close target, then close.
+      HapticFeedback.heavyImpact();
+      setState(() => _closing = true);
+      Future.delayed(_magnetDuration, () {
+        if (mounted) MiniPlayer.close();
+      });
+      return;
+    }
+    if (_closeShown) setState(() => _closeShown = false);
     if (_pinched && _pinchWidth != null) {
       GStorage.setting
         ..put(SettingBoxKey.miniPlayerCustomWidth, _pinchWidth)
@@ -658,8 +723,158 @@ class _MiniPlayerViewState extends State<_MiniPlayerView>
   Widget build(BuildContext context) {
     return Obx(() {
       if (MiniPlayer.hidden.value) return const SizedBox.shrink();
-      return _build(context);
+      // The full-screen stack only hits its children: touches elsewhere go
+      // to the page below.
+      final media = MediaQuery.of(context);
+      return Positioned.fill(
+        child: Stack(
+          children: [
+            _closeScrim(media),
+            _build(context),
+            // Above the window: the finger drags the window onto it.
+            _closeTarget(media),
+          ],
+        ),
+      );
     });
+  }
+
+  bool get _closeVisible => _closeShown || _closing;
+
+  /// Dark gradient at the bottom of the screen while the close target shows.
+  Widget _closeScrim(MediaQueryData media) {
+    final c = _closeCenter(media);
+    return Positioned(
+      left: 0,
+      right: 0,
+      bottom: 0,
+      height: media.size.height - c.dy + 220,
+      child: IgnorePointer(
+        child: AnimatedOpacity(
+          opacity: _closeVisible ? 1 : 0,
+          duration: const Duration(milliseconds: 220),
+          child: const DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [Color(0x00000000), Color(0xB3000000)],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// Round close target at the bottom center. It rises while the window is
+  /// dragged down, grows and turns red when the finger is on it.
+  Widget _closeTarget(MediaQueryData media) {
+    final c = _closeCenter(media);
+    const box = 120.0;
+    final active = _overClose || _closing;
+    return Positioned(
+      left: c.dx - box / 2,
+      top: c.dy - box / 2,
+      width: box,
+      height: box,
+      child: IgnorePointer(
+        child: AnimatedSlide(
+          offset: _closeVisible ? Offset.zero : const Offset(0, 0.5),
+          duration: const Duration(milliseconds: 280),
+          curve: _closeVisible ? Curves.easeOutBack : Curves.easeIn,
+          child: AnimatedOpacity(
+            opacity: _closeVisible ? 1 : 0,
+            duration: const Duration(milliseconds: 180),
+            // The circle is centered on [_closeCenter] (where the window
+            // snaps); the text hangs below it.
+            child: Stack(
+              alignment: Alignment.center,
+              clipBehavior: Clip.none,
+              children: [
+                AnimatedScale(
+                  scale: _closing ? 0.85 : (active ? 1.25 : 1),
+                  duration: const Duration(milliseconds: 240),
+                  curve: Curves.easeOutBack,
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 180),
+                    width: _closeSize,
+                    height: _closeSize,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: active
+                          ? const Color(0xFFFF4D4F)
+                          : const Color(0x33FFFFFF),
+                      border: Border.all(
+                        color: active
+                            ? const Color(0x00FFFFFF)
+                            : Colors.white70,
+                        width: 1.5,
+                      ),
+                      boxShadow: const [
+                        BoxShadow(color: Color(0x40000000), blurRadius: 14),
+                      ],
+                    ),
+                    child: const Icon(
+                      Icons.close_rounded,
+                      color: Colors.white,
+                      size: 30,
+                    ),
+                  ),
+                ),
+                Positioned(
+                  top: box / 2 + _closeSize / 2 + 10,
+                  child: AnimatedOpacity(
+                    opacity: active ? 0 : 1,
+                    duration: const Duration(milliseconds: 150),
+                    // Pill background: readable over the cards below.
+                    child: const DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: Color(0x99000000),
+                        borderRadius: BorderRadius.all(Radius.circular(12)),
+                      ),
+                      child: Padding(
+                        padding: EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 4,
+                        ),
+                        child: Text(
+                          '拖到這裡關閉',
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 12,
+                            decoration: TextDecoration.none,
+                            fontWeight: FontWeight.normal,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// Where the window shows: on the close target it shrinks and sits on it
+  /// (or into it while closing); else at [_rect].
+  Rect _displayRect(MediaQueryData media, Rect rect) {
+    if (!_overClose && !_closing) return rect;
+    final c = _closeCenter(media);
+    final diagonal = rect.size.shortestSide <= 0
+        ? 0.0
+        : math.sqrt(rect.width * rect.width + rect.height * rect.height);
+    final scale = diagonal == 0
+        ? 0.0
+        : (_closing ? 24 : _magnetDiagonal) / diagonal;
+    return Rect.fromCenter(
+      center: c,
+      width: rect.width * scale,
+      height: rect.height * scale,
+    );
   }
 
   Widget _build(BuildContext context) {
@@ -684,90 +899,97 @@ class _MiniPlayerViewState extends State<_MiniPlayerView>
     final theme = Theme.of(context);
     // The control bar keeps its height; the video part scales.
     final barHeight = math.min(_barHeight, rect.height * 0.3);
+    final animate = _closing || DateTime.now().isBefore(_magnetUntil);
 
-    return Positioned.fromRect(
-      rect: rect,
-      child: Opacity(
-        opacity: _opacity,
-        child: GestureDetector(
-          onScaleStart: _onScaleStart,
-          onScaleUpdate: _onScaleUpdate,
-          onScaleEnd: _onScaleEnd,
-          onTap: MiniPlayer.expand,
-          child: Material(
-            elevation: 8,
-            color: Colors.black,
-            clipBehavior: Clip.antiAlias,
-            borderRadius: BorderRadius.circular(10),
-            child: Column(
-              children: [
-                Expanded(
-                  child: Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      FittedBox(
-                        fit: BoxFit.contain,
-                        child: SimpleVideo(controller: videoController),
-                      ),
-                      Positioned(
-                        top: 0,
-                        right: 0,
-                        child: IconButton(
-                          tooltip: '關閉',
-                          iconSize: 20,
-                          color: Colors.white,
-                          style: IconButton.styleFrom(
-                            backgroundColor: Colors.black38,
-                          ),
-                          icon: const Icon(Icons.close),
-                          onPressed: MiniPlayer.close,
+    return AnimatedPositioned.fromRect(
+      rect: _displayRect(MediaQuery.of(context), rect),
+      duration: animate ? _magnetDuration : Duration.zero,
+      curve: Curves.easeOutCubic,
+      child: AnimatedOpacity(
+        opacity: _closing ? 0 : 1,
+        duration: _magnetDuration,
+        child: Opacity(
+          opacity: _opacity,
+          child: GestureDetector(
+            onScaleStart: _onScaleStart,
+            onScaleUpdate: _onScaleUpdate,
+            onScaleEnd: _onScaleEnd,
+            onTap: MiniPlayer.expand,
+            child: Material(
+              elevation: 8,
+              color: Colors.black,
+              clipBehavior: Clip.antiAlias,
+              borderRadius: BorderRadius.circular(10),
+              child: Column(
+                children: [
+                  Expanded(
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        FittedBox(
+                          fit: BoxFit.contain,
+                          child: SimpleVideo(controller: videoController),
                         ),
-                      ),
-                    ],
-                  ),
-                ),
-                SizedBox(
-                  height: barHeight,
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: IconTheme(
-                      data: theme.iconTheme.copyWith(color: Colors.white),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          if (!MiniPlayer._isLive)
-                          IconButton(
-                            tooltip: '倒退 10 秒',
-                            iconSize: 22,
+                        Positioned(
+                          top: 0,
+                          right: 0,
+                          child: IconButton(
+                            tooltip: '關閉',
+                            iconSize: 20,
                             color: Colors.white,
-                            icon: const Icon(Icons.replay_10),
-                            onPressed: () => _seekBy(-10),
-                          ),
-                          IconButton(
-                            tooltip: _playing ? '暫停' : '播放',
-                            iconSize: 26,
-                            color: Colors.white,
-                            icon: Icon(
-                              _playing ? Icons.pause : Icons.play_arrow,
+                            style: IconButton.styleFrom(
+                              backgroundColor: Colors.black38,
                             ),
-                            onPressed: () => _playing
-                                ? widget.ctr.pause()
-                                : widget.ctr.play(hideControls: false),
+                            icon: const Icon(Icons.close),
+                            onPressed: MiniPlayer.close,
                           ),
-                          if (!MiniPlayer._isLive)
-                          IconButton(
-                            tooltip: '快轉 10 秒',
-                            iconSize: 22,
-                            color: Colors.white,
-                            icon: const Icon(Icons.forward_10),
-                            onPressed: () => _seekBy(10),
-                          ),
-                        ],
+                        ),
+                      ],
+                    ),
+                  ),
+                  SizedBox(
+                    height: barHeight,
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: IconTheme(
+                        data: theme.iconTheme.copyWith(color: Colors.white),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            if (!MiniPlayer._isLive)
+                              IconButton(
+                                tooltip: '倒退 10 秒',
+                                iconSize: 22,
+                                color: Colors.white,
+                                icon: const Icon(Icons.replay_10),
+                                onPressed: () => _seekBy(-10),
+                              ),
+                            IconButton(
+                              tooltip: _playing ? '暫停' : '播放',
+                              iconSize: 26,
+                              color: Colors.white,
+                              icon: Icon(
+                                _playing ? Icons.pause : Icons.play_arrow,
+                              ),
+                              onPressed: () => _playing
+                                  ? widget.ctr.pause()
+                                  : widget.ctr.play(hideControls: false),
+                            ),
+                            if (!MiniPlayer._isLive)
+                              IconButton(
+                                tooltip: '快轉 10 秒',
+                                iconSize: 22,
+                                color: Colors.white,
+                                icon: const Icon(Icons.forward_10),
+                                onPressed: () => _seekBy(10),
+                              ),
+                          ],
+                        ),
                       ),
                     ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),
