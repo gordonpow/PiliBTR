@@ -338,21 +338,23 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
 
   /// 使用者拖動捲動清單時中止自動連播倒數；捲回播放器完整可見時
   /// （[_onUpNextScroll]）從 5 重新開始。播放器不會被捲走的版面
-  /// （沒有 NestedScrollView）照舊直接取消。
+  /// （橫向版面右側的相關影片）在清單捲回頂端時重新開始。
   Widget _upNextScrollCancel(Widget child) =>
       NotificationListener<ScrollNotification>(
         onNotification: (notification) {
+          if (notification.metrics.axis != Axis.vertical) return false;
           if (notification is ScrollUpdateNotification &&
               notification.dragDetails != null &&
               videoDetailController.upNextSeconds.value != null) {
-            if (videoDetailController.scrollCtr.hasClients) {
-              videoDetailController.pauseUpNextByScroll();
-            } else {
-              videoDetailController.cancelUpNext();
-            }
+            videoDetailController.pauseUpNextByScroll();
           } else if (notification is ScrollEndNotification) {
-            // 外層沒有捲動（例如在頂部往下拉）時 listener 不會觸發。
-            _onUpNextScroll();
+            if (videoDetailController.scrollCtr.hasClients) {
+              // 外層沒有捲動（例如在頂部往下拉）時 listener 不會觸發。
+              _onUpNextScroll();
+            } else if (notification.metrics.pixels <=
+                notification.metrics.minScrollExtent) {
+              _resumeUpNextIfAllowed();
+            }
           }
           return false;
         },
@@ -363,6 +365,13 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
   void _onUpNextScroll() {
     final scrollCtr = videoDetailController.scrollCtr;
     if (!scrollCtr.hasClients || scrollCtr.offset > 0) return;
+    _resumeUpNextIfAllowed();
+  }
+
+  /// 主影片仍停在播完、自動連播相關影片、且影片頁在最上層時，恢復被中止的
+  /// 倒數（從 5 重新開始）。
+  void _resumeUpNextIfAllowed() {
+    if (!mounted) return;
     final ctr = plPlayerController;
     if (ctr == null ||
         !ctr.playerStatus.isCompleted ||
