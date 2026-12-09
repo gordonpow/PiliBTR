@@ -43,6 +43,7 @@ import 'package:PiliPlus/plugin/pl_player/models/data_status.dart';
 import 'package:PiliPlus/plugin/pl_player/models/double_tap_type.dart';
 import 'package:PiliPlus/plugin/pl_player/models/fullscreen_mode.dart';
 import 'package:PiliPlus/plugin/pl_player/models/gesture_type.dart';
+import 'package:PiliPlus/plugin/pl_player/utils/fullscreen.dart';
 import 'package:PiliPlus/plugin/pl_player/models/video_fit_type.dart';
 import 'package:PiliPlus/plugin/pl_player/mini_player.dart';
 import 'package:PiliPlus/pages/video/widgets/fullscreen_recommend_panel.dart';
@@ -1007,13 +1008,24 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
     );
   }
 
-  void _openReels() {
+  Future<void> _openReels() async {
     String title = '';
     try {
       title = ugcController.videoDetail.value.title ?? '';
     } catch (_) {}
     final progress = plPlayerController.positionInMilliseconds;
     plPlayerController.pause();
+    // The reels page is portrait only: leave fullscreen (and its landscape
+    // lock) first. Back on the video page, [PlPlayerController.syncOrientation]
+    // applies the phone orientation again.
+    if (isFullScreen) {
+      await plPlayerController.triggerFullScreen(status: false);
+      if (!mounted) return;
+    }
+    if (PlatformUtils.isMobile && !plPlayerController.videoPageHorizontal) {
+      await portraitUpMode();
+    }
+    if (!mounted) return;
     Get.toNamed(
       '/reels',
       arguments: {
