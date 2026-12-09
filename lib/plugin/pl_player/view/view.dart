@@ -406,6 +406,12 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
   @override
   void dispose() {
     if (_gestureType == .mini) MiniPlayer.cancelSwipe();
+    // Not while the tree is locked: close the half open panel after this
+    // frame.
+    if (_recommendDrag case final drag?) {
+      _recommendDrag = null;
+      WidgetsBinding.instance.addPostFrameCallback((_) => drag.end(0));
+    }
     _hideForMiniSwipe.dispose();
     removeObserverMobile(this);
     _danmakuListener?.cancel();
@@ -1207,6 +1213,11 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
       return;
     }
 
+    if (_gestureType == .center_up && _recommendDrag != null) {
+      _recommendDrag!.update(_recommendDragDistance(details));
+      return;
+    }
+
     Offset delta = details.focalPointDelta;
 
     if (_gestureType == .horizontal) {
@@ -1268,6 +1279,7 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
         if (cumulativeDy < -_recommendSwipeDistance) {
           _gestureType = .center_up;
           _showFullscreenRecommend();
+          _recommendDrag?.update(_recommendDragDistance(details));
         }
         return;
       }
@@ -1355,6 +1367,17 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
   /// Distance of a swipe up on the center zone that opens the panel.
   static const double _recommendSwipeDistance = 24;
 
+  /// The related videos panel of a swipe up in fullscreen, while the finger
+  /// is still down. The panel follows the finger.
+  FullscreenRecommendDrag? _recommendDrag;
+
+  /// How far the panel is pulled up: the finger distance past
+  /// [_recommendSwipeDistance], so the panel starts at the bottom edge.
+  double _recommendDragDistance(ScaleUpdateDetails details) =>
+      _initialFocalPoint!.dy -
+      details.localFocalPoint.dy -
+      _recommendSwipeDistance;
+
   /// Swipe up in fullscreen: related videos, or the episodes of a PGC
   /// (bangumi) video.
   void _showFullscreenRecommend() {
@@ -1364,7 +1387,8 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
     }
     plPlayerController.controls = false;
     if (videoDetailController.isUgc) {
-      showFullscreenRecommendPanel(
+      _recommendDrag?.end(0);
+      _recommendDrag = startFullscreenRecommendDrag(
         context,
         heroTag: videoDetailController.heroTag,
       );
@@ -1388,6 +1412,8 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
         onCommit: _commitMiniSwipe,
       );
     }
+    _recommendDrag?.end(details.velocity.pixelsPerSecond.dy);
+    _recommendDrag = null;
     _initialFocalPoint = null;
     _gestureType = null;
   }
