@@ -799,6 +799,8 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
           if (_userExitedFS) return;
           triggerFullScreen(orientation: orientation, isManualFS: false);
         } else {
+          // Turned while in fullscreen: leaving fullscreen must undo it.
+          if (isFullScreen) _fsChangedOrientation = true;
           landscapeLeftMode();
         }
       case .landscapeRight:
@@ -806,6 +808,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
           if (_userExitedFS) return;
           triggerFullScreen(orientation: orientation, isManualFS: false);
         } else {
+          if (isFullScreen) _fsChangedOrientation = true;
           landscapeRightMode();
         }
     }
@@ -1982,8 +1985,13 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
           if (!removeSafeArea) {
             showSystemBar();
           }
-          // Left by the user (not by turning the phone) in landscape.
-          if (orientation == null && !videoPageHorizontal && _isLandscape) {
+          // Left by the user (not by turning the phone) in landscape. With
+          // the system auto-rotate off the page goes back to portrait, so it
+          // must not stay out of fullscreen in landscape.
+          if (orientation == null &&
+              !videoPageHorizontal &&
+              _isLandscape &&
+              !(checkIsAutoRotate && _isAutoRotate == false)) {
             _userExitedFS = true;
           }
           if (orientation == null && mode == .none && !_fsChangedOrientation) {
@@ -2135,8 +2143,10 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
   /// Orientation after leaving fullscreen while the video page stays.
   /// With [horizontalScreen] the page may rotate: a phone held in landscape
   /// keeps landscape and shows the side by side layout.
+  /// System auto-rotate off (Android): the page follows the rotation lock
+  /// and goes back to portrait, even if the fullscreen turned to landscape.
   Future<void>? exitFullScreenRotation() {
-    if (horizontalScreen) {
+    if (horizontalScreen && !(checkIsAutoRotate && _isAutoRotate == false)) {
       return fullMode();
     } else {
       return portraitUpMode();
