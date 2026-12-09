@@ -3,6 +3,7 @@ import 'package:PiliPlus/common/widgets/flutter/refresh_indicator.dart'
 import 'package:PiliPlus/common/widgets/scroll_physics.dart' show ReloadMixin;
 import 'package:PiliPlus/http/loading_state.dart';
 import 'package:PiliPlus/http/member.dart';
+import 'package:PiliPlus/services/history_progress_cache.dart';
 import 'package:PiliPlus/http/search.dart';
 import 'package:PiliPlus/models/common/member/archive_order_type_app.dart';
 import 'package:PiliPlus/models/common/member/archive_sort_type_app.dart';
@@ -136,7 +137,19 @@ class MemberVideoCtr
   }
 
   @override
-  Future<LoadingState<SpaceArchiveData>> customGetData() =>
+  Future<LoadingState<SpaceArchiveData>> customGetData() async {
+    // 頻道 API 只在 access_key 登入時回傳觀看進度，其他登入方式用觀看紀錄補上。
+    final (res, _) = await (
+      _queryArchive(),
+      HistoryProgressCache.ensureLoaded(),
+    ).wait;
+    if (res case Success(:final response)) {
+      HistoryProgressCache.fill(response.item);
+    }
+    return res;
+  }
+
+  Future<LoadingState<SpaceArchiveData>> _queryArchive() =>
       MemberHttp.spaceArchive(
         type: type,
         mid: mid,
