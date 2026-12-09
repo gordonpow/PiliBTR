@@ -67,10 +67,10 @@
       "updated": "2026-12-08"
     },
     "CBJNCM": {
-      "status": "in_progress",
+      "status": "resolved",
       "note": "[回報 CBJNCM] 功能建議：從影片頁點入作者頁時，不會轉成小視窗，而是直接暫停，目前看小視窗的設定也沒有相關的設定。 是否有辦法…",
       "issue": 149,
-      "updated": "2026-12-09"
+      "updated": "2026-12-10"
     },
     "72BWA3": {
       "status": "resolved",
