@@ -393,6 +393,13 @@ List<SettingsModel> get playSettings => [
     setKey: SettingBoxKey.miniPlayerOnSwipe,
     defaultVal: true,
   ),
+  const SwitchModel(
+    title: '進入 UP 主頁時縮小為小視窗',
+    subtitle: '從影片頁點作者頭像開啟 UP 主頁時，影片縮小為小視窗繼續播放，而不是暫停',
+    leading: Icon(Icons.account_circle_outlined),
+    setKey: SettingBoxKey.miniPlayerOnMember,
+    defaultVal: true,
+  ),
   NormalModel(
     title: '小視窗大小',
     leading: const Icon(Icons.aspect_ratio),

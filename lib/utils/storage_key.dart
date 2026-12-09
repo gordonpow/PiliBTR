@@ -46,6 +46,7 @@ abstract final class SettingBoxKey {
       autoPiP = 'autoPiP',
       miniPlayerOnBack = 'miniPlayerOnBack',
       miniPlayerOnSwipe = 'miniPlayerOnSwipe',
+      miniPlayerOnMember = 'miniPlayerOnMember',
       miniPlayerSize = 'miniPlayerSize',
       miniPlayerCustomWidth = 'miniPlayerCustomWidth',
       fullscreenCenterRatio = 'fullscreenCenterRatio',

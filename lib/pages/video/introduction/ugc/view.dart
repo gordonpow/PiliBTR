@@ -43,6 +43,7 @@ import 'package:PiliPlus/utils/feed_back.dart';
 import 'package:PiliPlus/utils/id_utils.dart';
 import 'package:PiliPlus/utils/num_utils.dart';
 import 'package:PiliPlus/utils/page_utils.dart';
+import 'package:PiliPlus/plugin/pl_player/mini_player.dart';
 import 'package:PiliPlus/utils/platform_utils.dart';
 import 'package:PiliPlus/utils/request_utils.dart';
 import 'package:PiliPlus/utils/utils.dart';
@@ -765,9 +766,7 @@ class _UgcIntroPanelState extends State<UgcIntroPanel> {
                     if (!isPortrait && introController.horizontalMemberPage) {
                       widget.onShowMemberPage(mid);
                     } else {
-                      Get.toNamed(
-                        '/member?mid=$mid&from_view_aid=${videoDetailCtr.aid}',
-                      );
+                      _toMemberPage(mid);
                     }
                   }
                 },
@@ -791,14 +790,43 @@ class _UgcIntroPanelState extends State<UgcIntroPanel> {
     );
   }
 
+  /// Opens the uploader's page. With [MiniPlayer.memberEnabled] the video
+  /// page closes first and the video keeps playing in the mini player
+  /// (the back path of the page shows it); otherwise the page above pauses
+  /// the video.
+  void _toMemberPage(Object mid) {
+    final url = '/member?mid=$mid&from_view_aid=${videoDetailCtr.aid}';
+    final player = videoDetailCtr.plPlayerController;
+    final route = ModalRoute.of(context);
+    if (MiniPlayer.memberEnabled &&
+        MiniPlayer.enabled &&
+        // The landscape page leaves with back by leaving fullscreen first,
+        // not by closing: keep the normal page there.
+        MediaQuery.orientationOf(context) == Orientation.portrait &&
+        route != null &&
+        route.isCurrent &&
+        !route.isFirst &&
+        !player.sharedByOtherPage &&
+        !player.isCloseAll &&
+        !player.controlsLock.value &&
+        !player.isFullScreen.value &&
+        player.videoController != null) {
+      Navigator.of(context).pop();
+      Get.toNamed(url);
+      return;
+    }
+    Get.toNamed(url);
+  }
+
   Widget _buildStaff(
     bool isPortrait,
     int? ownerMid,
     Staff item,
   ) {
-    void onTap() => Get.toNamed(
-      '/member?mid=${item.mid}&from_view_aid=${videoDetailCtr.aid}',
-    );
+    void onTap() {
+      if (item.mid case final mid?) _toMemberPage(mid);
+    }
+
     return GestureDetector(
       behavior: .opaque,
       onTap: () {

@@ -42,6 +42,13 @@ abstract final class MiniPlayer {
   static bool get swipeEnabled =>
       GStorage.setting.get(SettingBoxKey.miniPlayerOnSwipe, defaultValue: true);
 
+  /// Setting: opening the uploader's page from the video page shrinks the
+  /// video to the mini player instead of pausing it.
+  static bool get memberEnabled => GStorage.setting.get(
+    SettingBoxKey.miniPlayerOnMember,
+    defaultValue: true,
+  );
+
   /// Labels of the window sizes, in the order of the stored index.
   static const sizeLabels = ['小', '中', '大', '自訂'];
 
