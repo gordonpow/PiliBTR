@@ -6,6 +6,7 @@ import 'package:PiliPlus/pages/setting/models/model.dart';
 import 'package:PiliPlus/pages/setting/widgets/cdn_settings_dialog.dart';
 import 'package:PiliPlus/pages/setting/widgets/ordered_multi_select_dialog.dart';
 import 'package:PiliPlus/pages/setting/widgets/select_dialog.dart';
+import 'package:PiliPlus/plugin/pl_player/controller.dart';
 import 'package:PiliPlus/plugin/pl_player/models/audio_output_type.dart';
 import 'package:PiliPlus/plugin/pl_player/models/hwdec_type.dart';
 import 'package:PiliPlus/utils/cdn_choice.dart';
@@ -197,6 +198,13 @@ List<SettingsModel> get videoSettings => [
     leading: const Icon(Icons.view_timeline_outlined),
     getSubtitle: () => '當前：${Pref.videoSync}（此項即mpv的--video-sync）',
     onTap: _showVideoSyncDialog,
+  ),
+  NormalModel(
+    title: '藍芽音畫延遲',
+    leading: const Icon(Icons.bluetooth_audio_outlined),
+    getSubtitle: () =>
+        '當前：${Pref.bluetoothAudioDelay}ms。聲音比畫面晚（如藍芽耳機）時調大以延後畫面，負值則延後聲音（此項即mpv的--audio-delay，取負值）',
+    onTap: _showAudioDelayDialog,
   ),
   NormalModel(
     title: '硬解模式',
@@ -588,6 +596,52 @@ void _showDecimalDialog(
             } catch (e) {
               SmartDialog.showToast(e.toString());
             }
+          },
+          child: const Text('確定'),
+        ),
+      ],
+    ),
+  );
+}
+
+void _showAudioDelayDialog(BuildContext context, VoidCallback setState) {
+  String value = Pref.bluetoothAudioDelay.toString();
+  showDialog(
+    context: context,
+    builder: (context) => AlertDialog(
+      title: const Text('藍芽音畫延遲'),
+      content: TextFormField(
+        autofocus: true,
+        initialValue: value,
+        keyboardType: const .numberWithOptions(signed: true),
+        onChanged: (val) => value = val,
+        inputFormatters: [
+          FilteringTextInputFormatter.allow(RegExp(r'^-?\d{0,4}')),
+        ],
+        decoration: const InputDecoration(
+          suffixText: 'ms',
+          helperText: '範圍 -5000 ~ 5000；正值延後畫面',
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: Get.back,
+          child: Text(
+            '取消',
+            style: TextStyle(color: ColorScheme.of(context).outline),
+          ),
+        ),
+        TextButton(
+          onPressed: () async {
+            final val = int.tryParse(value.isEmpty ? '0' : value);
+            if (val == null || val.abs() > 5000) {
+              SmartDialog.showToast('請輸入 -5000 ~ 5000 的整數');
+              return;
+            }
+            Get.back();
+            await GStorage.setting.put(SettingBoxKey.bluetoothAudioDelay, val);
+            PlPlayerController.applyAudioDelay(val);
+            setState();
           },
           child: const Text('確定'),
         ),

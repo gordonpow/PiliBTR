@@ -329,6 +329,10 @@ abstract final class Pref {
   static String get videoSync =>
       _setting.get(SettingBoxKey.videoSync, defaultValue: 'display-resample');
 
+  /// 藍芽音畫延遲（ms）：正值代表延後畫面，對應 mpv `audio-delay` 取負值。
+  static int get bluetoothAudioDelay =>
+      _setting.get(SettingBoxKey.bluetoothAudioDelay, defaultValue: 0);
+
   static String get autosync => _setting.get(
     SettingBoxKey.autosync,
     defaultValue: Platform.isAndroid ? '30' : '0',

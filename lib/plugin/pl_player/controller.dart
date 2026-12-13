@@ -1065,6 +1065,18 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     }
   }
 
+  /// 把「延後畫面 ms」換成 mpv `audio-delay`（秒）：
+  /// mpv 正值延後聲音、負值延後畫面，所以取負值。
+  static String audioDelayOf(int ms) => (-ms / 1000).toString();
+
+  /// 設定變更後立即套用到播放中的播放器。
+  static void applyAudioDelay(int ms) {
+    _instance?._videoPlayerController?.setProperty(
+      'audio-delay',
+      audioDelayOf(ms),
+    );
+  }
+
   Future<Player> _initPlayer() async {
     assert(_videoPlayerController == null);
     final opt = {
@@ -1074,6 +1086,10 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
           (PlatformUtils.isMobile ? Pref.playerVolume : volume.value * 100)
               .toString(),
     };
+    final avDelay = Pref.bluetoothAudioDelay;
+    if (avDelay != 0) {
+      opt['audio-delay'] = audioDelayOf(avDelay);
+    }
     final autosync = Pref.autosync;
     if (autosync != '0') {
       opt['autosync'] = autosync;
