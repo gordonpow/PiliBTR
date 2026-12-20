@@ -2,6 +2,7 @@ import 'package:PiliPlus/common/style.dart';
 import 'package:PiliPlus/common/widgets/badge.dart';
 import 'package:PiliPlus/common/widgets/image/image_save.dart';
 import 'package:PiliPlus/common/widgets/image/network_img_layer.dart';
+import 'package:PiliPlus/common/widgets/progress_bar/video_progress_indicator.dart';
 import 'package:PiliPlus/common/widgets/stat/stat.dart';
 import 'package:PiliPlus/common/widgets/video_card/card_preview.dart';
 import 'package:PiliPlus/common/widgets/video_card/vertical_video_card_frame.dart';
@@ -144,17 +145,50 @@ class SubVideoCardH extends StatelessWidget {
               width: maxWidth,
               height: maxHeight,
             ),
-            PBadge(
-              text: DurationUtils.formatDuration(videoItem.duration),
-              right: 6.0,
-              bottom: 6.0,
-              type: PBadgeType.gray,
-            ),
+            ..._progress(context),
             if (overlay) preview.overlay(radius: Style.mdRadius),
           ],
         );
       },
     );
+  }
+
+  /// 封面右下角的時長；有觀看進度時改顯示進度條與「已看/總長」（同作者頁）。
+  List<Widget> _progress(BuildContext context) {
+    final history = videoItem.history;
+    final progress = history?.progress;
+    final duration = history?.duration;
+    if (progress == null || duration == null || duration <= 0) {
+      return [
+        PBadge(
+          text: DurationUtils.formatDuration(videoItem.duration),
+          right: 6.0,
+          bottom: 6.0,
+          type: PBadgeType.gray,
+        ),
+      ];
+    }
+    final colorScheme = Theme.of(context).colorScheme;
+    return [
+      Positioned(
+        left: 0,
+        right: 0,
+        bottom: 0,
+        child: VideoProgressIndicator(
+          color: colorScheme.primary,
+          backgroundColor: colorScheme.secondaryContainer,
+          progress: progress / duration,
+        ),
+      ),
+      PBadge(
+        text: progress >= duration
+            ? '已看完'
+            : '${DurationUtils.formatDuration(progress)}/${DurationUtils.formatDuration(duration)}',
+        right: 6.0,
+        bottom: 6.0,
+        type: PBadgeType.gray,
+      ),
+    ];
   }
 
   Widget content(BuildContext context) {

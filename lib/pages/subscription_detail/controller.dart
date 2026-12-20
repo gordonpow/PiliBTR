@@ -5,6 +5,7 @@ import 'package:PiliPlus/models_new/sub/sub_detail/data.dart';
 import 'package:PiliPlus/models_new/sub/sub_detail/media.dart';
 import 'package:PiliPlus/pages/common/common_list_controller.dart';
 import 'package:PiliPlus/pages/common/page_order/page_order_mixin.dart';
+import 'package:PiliPlus/services/history_progress_cache.dart';
 import 'package:get/get.dart';
 
 class SubDetailController
@@ -55,10 +56,22 @@ class SubDetailController
   }
 
   @override
-  Future<LoadingState<SubDetailData>> customGetData() => FavHttp.favSeasonList(
-    id: id,
-    ps: _ps,
-    pn: page,
-    pageDesc: pageDesc,
-  );
+  Future<LoadingState<SubDetailData>> customGetData() async {
+    // 訂閱清單 API 不回傳觀看進度，用觀看紀錄補上（回報 G99Z7Q）。
+    final (res, _) = await (
+      FavHttp.favSeasonList(
+        id: id,
+        ps: _ps,
+        pn: page,
+        pageDesc: pageDesc,
+      ),
+      HistoryProgressCache.ensureLoaded(),
+    ).wait;
+    if (res case Success(:final response)) {
+      for (final item in response.medias ?? const <SubDetailItemModel>[]) {
+        item.history ??= HistoryProgressCache.lookup(item.bvid);
+      }
+    }
+    return res;
+  }
 }

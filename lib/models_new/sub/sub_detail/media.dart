@@ -1,4 +1,5 @@
 import 'package:PiliPlus/models_new/fav/fav_detail/cnt_info.dart';
+import 'package:PiliPlus/models_new/space/space_archive/history.dart';
 
 class SubDetailItemModel {
   int? id;
@@ -8,6 +9,9 @@ class SubDetailItemModel {
   int? pubtime;
   String? bvid;
   CntInfo? cntInfo;
+
+  /// 觀看進度。API 不回傳，由 HistoryProgressCache 從觀看紀錄補上。
+  History? history;
 
   SubDetailItemModel({
     this.id,

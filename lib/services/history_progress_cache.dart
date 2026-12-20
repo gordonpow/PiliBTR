@@ -120,13 +120,16 @@ abstract final class HistoryProgressCache {
   static void fill(Iterable<SpaceArchiveItem>? items) {
     if (items == null || _byBvid.isEmpty || _currentMid != _mid) return;
     for (final item in items) {
-      if (item.history != null) continue;
-      final cached = _byBvid[item.bvid];
-      if (cached == null) continue;
-      item.history = History(
-        progress: cached.progress,
-        duration: cached.duration,
-      );
+      item.history ??= lookup(item.bvid);
     }
+  }
+
+  /// The cached progress of [bvid], or null when it is not in the cache or
+  /// the cache is of another account.
+  static History? lookup(String? bvid) {
+    if (bvid == null || _currentMid != _mid) return null;
+    final cached = _byBvid[bvid];
+    if (cached == null) return null;
+    return History(progress: cached.progress, duration: cached.duration);
   }
 }
